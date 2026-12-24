@@ -1,0 +1,13 @@
+.DS_Store
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+rust_core/target/
+android/
+ios/
+linux/
+macos/
+windows/
+web/

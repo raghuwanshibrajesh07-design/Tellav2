@@ -1,0 +1,328 @@
+class LibraryBook {
+  final String id;
+  final String tag;
+  final String title;
+  final String filePath;
+  final String format;
+  final int sizeBytes;
+  final int chapterCount;
+  final bool enabled;
+
+  const LibraryBook({
+    required this.id,
+    required this.tag,
+    required this.title,
+    required this.filePath,
+    required this.format,
+    required this.sizeBytes,
+    required this.chapterCount,
+    this.enabled = true,
+  });
+
+  LibraryBook copyWith({
+    String? tag,
+    String? title,
+    int? chapterCount,
+    bool? enabled,
+  }) {
+    return LibraryBook(
+      id: id,
+      tag: tag ?? this.tag,
+      title: title ?? this.title,
+      filePath: filePath,
+      format: format,
+      sizeBytes: sizeBytes,
+      chapterCount: chapterCount ?? this.chapterCount,
+      enabled: enabled ?? this.enabled,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'tag': tag,
+        'title': title,
+        'filePath': filePath,
+        'format': format,
+        'sizeBytes': sizeBytes,
+        'chapterCount': chapterCount,
+        'enabled': enabled,
+      };
+
+  factory LibraryBook.fromJson(Map<String, dynamic> json) {
+    return LibraryBook(
+      id: json['id']?.toString() ?? '',
+      tag: json['tag']?.toString() ?? 'B1',
+      title: json['title']?.toString() ?? 'Untitled',
+      filePath: json['filePath']?.toString() ?? '',
+      format: json['format']?.toString() ?? 'TXT',
+      sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+      chapterCount: (json['chapterCount'] as num?)?.toInt() ?? 0,
+      enabled: json['enabled'] as bool? ?? true,
+    );
+  }
+}
+
+class HighlightSpan {
+  final int start;
+  final int end;
+
+  const HighlightSpan(this.start, this.end);
+
+  List<int> toJson() => [start, end];
+
+  factory HighlightSpan.fromJson(dynamic raw) {
+    if (raw is List && raw.length >= 2) {
+      return HighlightSpan((raw[0] as num).toInt(), (raw[1] as num).toInt());
+    }
+    return const HighlightSpan(0, 0);
+  }
+}
+
+class SceneParagraph {
+  final String text;
+  final bool isHit;
+  final List<HighlightSpan> highlights;
+
+  const SceneParagraph({
+    required this.text,
+    required this.isHit,
+    this.highlights = const [],
+  });
+
+  Map<String, dynamic> toJson() => {
+        'text': text,
+        'is_hit': isHit,
+        'highlights': highlights.map((h) => h.toJson()).toList(),
+      };
+
+  factory SceneParagraph.fromJson(Map<String, dynamic> json) {
+    final rawHighlights = json['highlights'] as List<dynamic>? ?? const [];
+    return SceneParagraph(
+      text: json['text']?.toString() ?? '',
+      isHit: json['is_hit'] as bool? ?? false,
+      highlights: rawHighlights.map(HighlightSpan.fromJson).toList(),
+    );
+  }
+}
+
+class ExtractedScene {
+  final String id;
+  final String bookId;
+  final String bookTag;
+  final String bookTitle;
+  final String chapterTitle;
+  final int hitCount;
+  final List<SceneParagraph> paragraphs;
+
+  const ExtractedScene({
+    required this.id,
+    required this.bookId,
+    required this.bookTag,
+    required this.bookTitle,
+    required this.chapterTitle,
+    required this.hitCount,
+    required this.paragraphs,
+  });
+
+  String plainText() {
+    return paragraphs.map((p) => p.text).join('\n\n');
+  }
+
+  factory ExtractedScene.fromJson(Map<String, dynamic> json) {
+    final rawParas = json['paragraphs'] as List<dynamic>? ?? const [];
+    return ExtractedScene(
+      id: json['id']?.toString() ?? '',
+      bookId: json['book_id']?.toString() ?? '',
+      bookTag: json['book_tag']?.toString() ?? '',
+      bookTitle: json['book_title']?.toString() ?? '',
+      chapterTitle: json['chapter_title']?.toString() ?? '',
+      hitCount: (json['hit_count'] as num?)?.toInt() ?? 0,
+      paragraphs: rawParas
+          .whereType<Map<String, dynamic>>()
+          .map(SceneParagraph.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class ExtractionResult {
+  final bool ok;
+  final double elapsedMs;
+  final int totalChapters;
+  final int totalMentions;
+  final List<ExtractedScene> scenes;
+  final String? error;
+
+  const ExtractionResult({
+    required this.ok,
+    required this.elapsedMs,
+    required this.totalChapters,
+    required this.totalMentions,
+    required this.scenes,
+    this.error,
+  });
+
+  factory ExtractionResult.fromJson(Map<String, dynamic> json) {
+    final rawScenes = json['scenes'] as List<dynamic>? ?? const [];
+    return ExtractionResult(
+      ok: json['ok'] as bool? ?? false,
+      elapsedMs: (json['elapsed_ms'] as num?)?.toDouble() ?? 0.0,
+      totalChapters: (json['total_chapters'] as num?)?.toInt() ?? 0,
+      totalMentions: (json['total_mentions'] as num?)?.toInt() ?? 0,
+      scenes: rawScenes
+          .whereType<Map<String, dynamic>>()
+          .map(ExtractedScene.fromJson)
+          .toList(),
+      error: json['error']?.toString(),
+    );
+  }
+}
+
+class SavedFolder {
+  final String id;
+  final String name;
+  final int createdAtMs;
+
+  const SavedFolder({
+    required this.id,
+    required this.name,
+    required this.createdAtMs,
+  });
+
+  SavedFolder copyWith({String? name}) {
+    return SavedFolder(
+      id: id,
+      name: name ?? this.name,
+      createdAtMs: createdAtMs,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'createdAtMs': createdAtMs,
+      };
+
+  factory SavedFolder.fromJson(Map<String, dynamic> json) {
+    return SavedFolder(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? 'Folder',
+      createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class SavedMoment {
+  final String id;
+  final String folderId;
+  final String bookTag;
+  final String chapterTitle;
+  final List<SceneParagraph> paragraphs;
+  final String note;
+  final bool isManual;
+  final int createdAtMs;
+  final String? sourceSceneId;
+
+  const SavedMoment({
+    required this.id,
+    required this.folderId,
+    required this.bookTag,
+    required this.chapterTitle,
+    required this.paragraphs,
+    this.note = '',
+    this.isManual = false,
+    required this.createdAtMs,
+    this.sourceSceneId,
+  });
+
+  SavedMoment copyWith({
+    String? folderId,
+    String? bookTag,
+    String? chapterTitle,
+    List<SceneParagraph>? paragraphs,
+    String? note,
+  }) {
+    return SavedMoment(
+      id: id,
+      folderId: folderId ?? this.folderId,
+      bookTag: bookTag ?? this.bookTag,
+      chapterTitle: chapterTitle ?? this.chapterTitle,
+      paragraphs: paragraphs ?? this.paragraphs,
+      note: note ?? this.note,
+      isManual: isManual,
+      createdAtMs: createdAtMs,
+      sourceSceneId: sourceSceneId,
+    );
+  }
+
+  String plainText() {
+    return paragraphs.map((p) => p.text).join('\n\n');
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'folderId': folderId,
+        'bookTag': bookTag,
+        'chapterTitle': chapterTitle,
+        'paragraphs': paragraphs.map((p) => p.toJson()).toList(),
+        'note': note,
+        'isManual': isManual,
+        'createdAtMs': createdAtMs,
+        'sourceSceneId': sourceSceneId,
+      };
+
+  factory SavedMoment.fromJson(Map<String, dynamic> json) {
+    final rawParas = json['paragraphs'] as List<dynamic>? ?? const [];
+    return SavedMoment(
+      id: json['id']?.toString() ?? '',
+      folderId: json['folderId']?.toString() ?? '',
+      bookTag: json['bookTag']?.toString() ?? '',
+      chapterTitle: json['chapterTitle']?.toString() ?? 'Untitled Moment',
+      paragraphs: rawParas
+          .whereType<Map<String, dynamic>>()
+          .map(SceneParagraph.fromJson)
+          .toList(),
+      note: json['note']?.toString() ?? '',
+      isManual: json['isManual'] as bool? ?? false,
+      createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
+      sourceSceneId: json['sourceSceneId']?.toString(),
+    );
+  }
+}
+
+class AppSettings {
+  final String accentId;
+  final String? wallpaperPath;
+  final double wallpaperBlur;
+  final double wallpaperDim;
+  final int contextParagraphs;
+  final String satellaPreset;
+
+  const AppSettings({
+    this.accentId = 'tella',
+    this.wallpaperPath,
+    this.wallpaperBlur = 14.0,
+    this.wallpaperDim = 0.68,
+    this.contextParagraphs = 1,
+    this.satellaPreset = 'Satella, Witch of Envy, Shadow Garden, jealous witch',
+  });
+
+  AppSettings copyWith({
+    String? accentId,
+    String? wallpaperPath,
+    bool clearWallpaper = false,
+    double? wallpaperBlur,
+    double? wallpaperDim,
+    int? contextParagraphs,
+    String? satellaPreset,
+  }) {
+    return AppSettings(
+      accentId: accentId ?? this.accentId,
+      wallpaperPath: clearWallpaper ? null : (wallpaperPath ?? this.wallpaperPath),
+      wallpaperBlur: wallpaperBlur ?? this.wallpaperBlur,
+      wallpaperDim: wallpaperDim ?? this.wallpaperDim,
+      contextParagraphs: contextParagraphs ?? this.contextParagraphs,
+      satellaPreset: satellaPreset ?? this.satellaPreset,
+    );
+  }
+}

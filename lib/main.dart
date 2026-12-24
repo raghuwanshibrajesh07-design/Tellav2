@@ -1,0 +1,433 @@
+import 'dart:io';
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'models/app_models.dart';
+import 'screens/extract_screen.dart';
+import 'screens/library_screen.dart';
+import 'screens/saved_screen.dart';
+import 'screens/settings_screen.dart';
+import 'services/storage_service.dart';
+import 'theme/tella_theme.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
+  runApp(const TellaApp());
+}
+
+class TellaApp extends StatefulWidget {
+  const TellaApp({super.key});
+
+  @override
+  State<TellaApp> createState() => _TellaAppState();
+}
+
+class _TellaAppState extends State<TellaApp> {
+  int _tabIndex = 0;
+  bool _loaded = false;
+  AppSettings _settings = const AppSettings();
+  List<LibraryBook> _books = [];
+  List<SavedFolder> _folders = [];
+  List<SavedMoment> _moments = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _initAll();
+  }
+
+  Future<void> _initAll() async {
+    final settings = await StorageService.loadSettings();
+    final books = await StorageService.loadLibrary();
+    final archive = await StorageService.loadArchive();
+    if (!mounted) return;
+    setState(() {
+      _settings = settings;
+      _books = books;
+      _folders = archive.folders;
+      _moments = archive.moments;
+      _loaded = true;
+    });
+  }
+
+  Future<void> _updateSettings(AppSettings updated) async {
+    setState(() => _settings = updated);
+    await StorageService.saveSettings(updated);
+  }
+
+  Future<void> _addBooks(List<LibraryBook> added) async {
+    final updated = [..._books, ...added];
+    setState(() => _books = updated);
+    await StorageService.saveLibrary(updated);
+  }
+
+  Future<void> _updateBook(LibraryBook book) async {
+    final updated = _books.map((b) => b.id == book.id ? book : b).toList();
+    setState(() => _books = updated);
+    await StorageService.saveLibrary(updated);
+  }
+
+  Future<void> _deleteBook(String bookId) async {
+    for (final b in _books) {
+      if (b.id == bookId) {
+        try {
+          final f = File(b.filePath);
+          if (await f.exists()) await f.delete();
+        } catch (_) {}
+      }
+    }
+    final updated = _books.where((b) => b.id != bookId).toList();
+    setState(() => _books = updated);
+    await StorageService.saveLibrary(updated);
+  }
+
+  Future<SavedFolder> _createFolder(String name) async {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final folder = SavedFolder(id: 'f_$now', name: name, createdAtMs: now);
+    final updated = [..._folders, folder];
+    setState(() => _folders = updated);
+    await StorageService.saveArchive(updated, _moments);
+    return folder;
+  }
+
+  Future<void> _renameFolder(String folderId, String newName) async {
+    final updated = _folders
+        .map((f) => f.id == folderId ? f.copyWith(name: newName) : f)
+        .toList();
+    setState(() => _folders = updated);
+    await StorageService.saveArchive(updated, _moments);
+  }
+
+  Future<void> _deleteFolder(String folderId, bool deleteMoments) async {
+    final nextFolders = _folders.where((f) => f.id != folderId).toList();
+    final nextMoments = deleteMoments
+        ? _moments.where((m) => m.folderId != folderId).toList()
+        : _moments;
+    setState(() {
+      _folders = nextFolders;
+      _moments = nextMoments;
+    });
+    await StorageService.saveArchive(nextFolders, nextMoments);
+  }
+
+  Future<void> _saveExtractedScene(
+    ExtractedScene scene,
+    String folderId,
+    String note,
+  ) async {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final moment = SavedMoment(
+      id: 'm_$now',
+      folderId: folderId,
+      bookTag: scene.bookTag,
+      chapterTitle: scene.chapterTitle,
+      paragraphs: scene.paragraphs,
+      note: note,
+      isManual: false,
+      createdAtMs: now,
+      sourceSceneId: scene.id,
+    );
+    final updated = [moment, ..._moments];
+    setState(() => _moments = updated);
+    await StorageService.saveArchive(_folders, updated);
+  }
+
+  Future<void> _addManualMoment({
+    required String folderId,
+    required String bookTag,
+    required String chapterTitle,
+    required String bodyText,
+    required String note,
+  }) async {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final paras = bodyText
+        .split(RegExp(r'\n\s*\n'))
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .map((t) => SceneParagraph(text: t, isHit: true))
+        .toList();
+    final moment = SavedMoment(
+      id: 'm_$now',
+      folderId: folderId,
+      bookTag: bookTag,
+      chapterTitle: chapterTitle,
+      paragraphs: paras,
+      note: note,
+      isManual: true,
+      createdAtMs: now,
+    );
+    final updated = [moment, ..._moments];
+    setState(() => _moments = updated);
+    await StorageService.saveArchive(_folders, updated);
+  }
+
+  Future<void> _updateMoment(SavedMoment updatedMoment) async {
+    final updated = _moments
+        .map((m) => m.id == updatedMoment.id ? updatedMoment : m)
+        .toList();
+    setState(() => _moments = updated);
+    await StorageService.saveArchive(_folders, updated);
+  }
+
+  Future<void> _deleteMoment(String momentId) async {
+    final updated = _moments.where((m) => m.id != momentId).toList();
+    setState(() => _moments = updated);
+    await StorageService.saveArchive(_folders, updated);
+  }
+
+  Future<void> _restoreMoment(SavedMoment restored) async {
+    final updated = [restored, ..._moments];
+    setState(() => _moments = updated);
+    await StorageService.saveArchive(_folders, updated);
+  }
+
+  Future<void> _importArchive(ArchiveData restored) async {
+    final existingFolderIds = _folders.map((f) => f.id).toSet();
+    final mergedFolders = [
+      ..._folders,
+      ...restored.folders.where((f) => !existingFolderIds.contains(f.id)),
+    ];
+    final existingMomentIds = _moments.map((m) => m.id).toSet();
+    final mergedMoments = [
+      ...restored.moments.where((m) => !existingMomentIds.contains(m.id)),
+      ..._moments,
+    ];
+    setState(() {
+      _folders = mergedFolders;
+      _moments = mergedMoments;
+    });
+    await StorageService.saveArchive(mergedFolders, mergedMoments);
+  }
+
+  Widget _buildBackground(TellaAccent palette) {
+    final wp = _settings.wallpaperPath;
+    final hasWp = wp != null && File(wp).existsSync();
+
+    if (hasWp) {
+      final img = Image.file(
+        File(wp),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _settings.wallpaperBlur > 0.2
+              ? ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: _settings.wallpaperBlur,
+                    sigmaY: _settings.wallpaperBlur,
+                  ),
+                  child: img,
+                )
+              : img,
+          Container(
+            color: palette.bgBase.withAlpha((_settings.wallpaperDim * 255).round()),
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.bgBase,
+        gradient: RadialGradient(
+          center: const Alignment(0.0, -0.85),
+          radius: 1.15,
+          colors: [
+            palette.accentSoft.withAlpha(110),
+            palette.bgBase,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFloatingNavBar(TellaAccent p) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        18,
+        0,
+        18,
+        MediaQuery.of(context).padding.bottom + 14,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            height: 64,
+            decoration: BoxDecoration(
+              color: const Color(0xFF14111C).withAlpha(224),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: Colors.white.withAlpha(22)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _navItem(0, Icons.manage_search_rounded, 'Extract', p),
+                _navItem(
+                  1,
+                  Icons.library_books_outlined,
+                  'Library',
+                  p,
+                  badge: _books.isNotEmpty ? _books.length : null,
+                ),
+                _navItem(
+                  2,
+                  Icons.bookmark_border_rounded,
+                  'Saved',
+                  p,
+                  badge: _moments.isNotEmpty ? _moments.length : null,
+                ),
+                _navItem(3, Icons.tune_rounded, 'Settings', p),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _navItem(
+    int idx,
+    IconData icon,
+    String label,
+    TellaAccent p, {
+    int? badge,
+  }) {
+    final active = _tabIndex == idx;
+    final color = active ? p.accent : const Color(0xFF9790A8);
+
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _tabIndex = idx),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(icon, size: 22, color: color),
+                if (badge != null)
+                  Positioned(
+                    right: -12,
+                    top: -6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: p.accent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        badge > 99 ? '99+' : '$badge',
+                        style: TextStyle(
+                          color: p.onAccent,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = TellaThemes.byId(_settings.accentId);
+    final savedSourceIds = _moments
+        .map((m) => m.sourceSceneId)
+        .whereType<String>()
+        .toSet();
+
+    return MaterialApp(
+      title: 'Tella',
+      debugShowCheckedModeBanner: false,
+      theme: TellaThemes.buildTheme(palette),
+      home: Scaffold(
+        extendBody: true,
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildBackground(palette),
+            if (!_loaded)
+              Center(child: CircularProgressIndicator(color: palette.accent))
+            else
+              IndexedStack(
+                index: _tabIndex,
+                children: [
+                  ExtractScreen(
+                    palette: palette,
+                    settings: _settings,
+                    books: _books,
+                    folders: _folders,
+                    savedSourceSceneIds: savedSourceIds,
+                    onSaveScene: _saveExtractedScene,
+                    onCreateFolder: _createFolder,
+                    onJumpToLibrary: () => setState(() => _tabIndex = 1),
+                  ),
+                  LibraryScreen(
+                    palette: palette,
+                    books: _books,
+                    onBooksAdded: _addBooks,
+                    onUpdateBook: _updateBook,
+                    onDeleteBook: _deleteBook,
+                  ),
+                  SavedScreen(
+                    palette: palette,
+                    folders: _folders,
+                    moments: _moments,
+                    onCreateFolder: _createFolder,
+                    onRenameFolder: _renameFolder,
+                    onDeleteFolder: _deleteFolder,
+                    onAddManualMoment: _addManualMoment,
+                    onUpdateMoment: _updateMoment,
+                    onDeleteMoment: _deleteMoment,
+                    onRestoreMoment: _restoreMoment,
+                  ),
+                  SettingsScreen(
+                    palette: palette,
+                    settings: _settings,
+                    folders: _folders,
+                    moments: _moments,
+                    onUpdateSettings: _updateSettings,
+                    onImportArchive: _importArchive,
+                  ),
+                ],
+              ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: _buildFloatingNavBar(palette),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

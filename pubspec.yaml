@@ -1,0 +1,32 @@
+name: tella_v2
+description: Native Flutter + Rust novel dialogue and scene extractor.
+publish_to: 'none'
+version: 2.0.0+2
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  ffi: ^2.1.3
+  file_picker: ^8.1.4
+  path_provider: ^2.1.5
+  shared_preferences: ^2.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter:
+  uses-material-design: true
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "app_icon.png"
+  min_sdk_android: 21
+  adaptive_icon_background: "#1C1A28"
+  adaptive_icon_foreground: "app_icon.png"
