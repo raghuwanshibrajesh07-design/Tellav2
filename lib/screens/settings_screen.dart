@@ -14,6 +14,8 @@ class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
   final List<SavedFolder> folders;
   final List<SavedMoment> moments;
+  final List<ArtAlbum> artAlbums;
+  final List<ArtItem> artItems;
   final Future<void> Function(AppSettings updated) onUpdateSettings;
   final Future<void> Function(ArchiveData restored) onImportArchive;
 
@@ -23,6 +25,8 @@ class SettingsScreen extends StatefulWidget {
     required this.settings,
     required this.folders,
     required this.moments,
+    this.artAlbums = const [],
+    this.artItems = const [],
     required this.onUpdateSettings,
     required this.onImportArchive,
   });
@@ -60,10 +64,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _exportBackup() async {
-    final jsonStr = StorageService.buildBackupJson(widget.folders, widget.moments);
+    final jsonStr = StorageService.buildBackupJson(
+      widget.folders,
+      widget.moments,
+      artAlbums: widget.artAlbums,
+      artItems: widget.artItems,
+    );
     final path = await FilePicker.platform.saveFile(
       dialogTitle: 'Export Tella Backup',
-      fileName: 'tella_v2_backup.json',
+      fileName: 'tella_v3_backup.json',
       type: FileType.custom,
       allowedExtensions: ['json'],
       bytes: Uint8List.fromList(utf8.encode(jsonStr)),
@@ -98,12 +107,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     await widget.onImportArchive(parsed);
     if (mounted) {
+      final hasArt = parsed.artAlbums.isNotEmpty || parsed.artItems.isNotEmpty;
+      final summary = hasArt
+          ? 'Restored ${parsed.folders.length} folders, ${parsed.moments.length} moments, ${parsed.artAlbums.length} art albums & ${parsed.artItems.length} art entries'
+          : 'Restored ${parsed.folders.length} folders & ${parsed.moments.length} moments';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Restored ${parsed.folders.length} folders & ${parsed.moments.length} moments',
-          ),
-        ),
+        SnackBar(content: Text(summary)),
       );
     }
   }
@@ -162,7 +171,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Tella v2 • Rust Native Core',
+                  'Tella v3 • Rust Native Core',
                   style: TextStyle(color: Colors.white.withAlpha(140), fontSize: 13),
                 ),
               ],

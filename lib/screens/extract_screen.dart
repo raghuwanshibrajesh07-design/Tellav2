@@ -386,26 +386,30 @@ class _ExtractScreenState extends State<ExtractScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Text(
-                    scene.chapterTitle,
-                    style: const TextStyle(
-                      color: Color(0xFFF6F4FC),
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      height: 1.3,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
                   Expanded(
-                    child: ListView(
-                      controller: scrollCtrl,
-                      children: scene.paragraphs
-                          .map((p) => HighlightedParagraph(
-                                paragraph: p,
-                                palette: widget.palette,
-                                fontSize: 15.5,
-                              ))
-                          .toList(),
+                    child: SelectionArea(
+                      child: ListView(
+                        controller: scrollCtrl,
+                        children: [
+                          Text(
+                            scene.chapterTitle,
+                            style: const TextStyle(
+                              color: Color(0xFFF6F4FC),
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              height: 1.3,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          ...scene.paragraphs.map(
+                            (p) => HighlightedParagraph(
+                              paragraph: p,
+                              palette: widget.palette,
+                              fontSize: 15.5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -824,101 +828,21 @@ class _ExtractScreenState extends State<ExtractScreen> {
         ? scene.paragraphs.where((para) => para.isHit).toList()
         : scene.paragraphs;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Dismissible(
-        key: ValueKey('extract_${scene.id}'),
-        direction: DismissDirection.startToEnd,
-        confirmDismiss: (_) async {
-          await _showFolderPicker(scene);
-          return false;
-        },
-        background: Container(
-          alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.only(left: 20),
-          decoration: BoxDecoration(
-            color: p.accentSoft.withAlpha(200),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: p.accent.withAlpha(90)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.folder_copy_outlined, color: p.accent, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                'Save to Folder',
-                style: TextStyle(color: p.accent, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () => _openReaderSheet(scene),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-            decoration: BoxDecoration(
-              color: p.cardBase.withAlpha(205),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withAlpha(22)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    TagPill(text: scene.bookTag, palette: p),
-                    const SizedBox(width: 9),
-                    Text(
-                      '${scene.hitCount} ${scene.hitCount == 1 ? "hit" : "hits"}',
-                      style: TextStyle(color: Colors.white.withAlpha(125), fontSize: 12.5),
-                    ),
-                    const Spacer(),
-                    GlassIconBtn(
-                      tooltip: 'Save to folder',
-                      icon: isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                      iconColor: isSaved ? p.accent : const Color(0xFFC8C2D6),
-                      bgColor: isSaved ? p.accentSoft.withAlpha(200) : null,
-                      onTap: () => _showFolderPicker(scene),
-                    ),
-                    const SizedBox(width: 7),
-                    GlassIconBtn(
-                      tooltip: 'Copy scene',
-                      icon: Icons.copy_rounded,
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: scene.plainText()));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Copied to clipboard')),
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 7),
-                    GlassIconBtn(
-                      tooltip: 'Hide scene',
-                      icon: Icons.close_rounded,
-                      onTap: () => setState(() => _dismissedIds.add(scene.id)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  scene.chapterTitle,
-                  style: const TextStyle(
-                    color: Color(0xFFF6F4FC),
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ...parasToShow.map(
-                  (para) => HighlightedParagraph(paragraph: para, palette: p),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return _SelectableSceneCard(
+      key: ValueKey('extract_card_${scene.id}'),
+      scene: scene,
+      paragraphs: parasToShow,
+      isSaved: isSaved,
+      palette: p,
+      onOpenReader: () => _openReaderSheet(scene),
+      onSaveToFolder: () => _showFolderPicker(scene),
+      onCopyAll: () {
+        Clipboard.setData(ClipboardData(text: scene.plainText()));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Copied to clipboard')),
+        );
+      },
+      onDismissScene: () => setState(() => _dismissedIds.add(scene.id)),
     );
   }
 
@@ -1004,6 +928,174 @@ class _ExtractScreenState extends State<ExtractScreen> {
               style: TextStyle(color: Colors.white.withAlpha(130), fontSize: 13.5, height: 1.45),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectableSceneCard extends StatefulWidget {
+  final ExtractedScene scene;
+  final List<SceneParagraph> paragraphs;
+  final bool isSaved;
+  final TellaAccent palette;
+  final VoidCallback onOpenReader;
+  final VoidCallback onSaveToFolder;
+  final VoidCallback onCopyAll;
+  final VoidCallback onDismissScene;
+
+  const _SelectableSceneCard({
+    super.key,
+    required this.scene,
+    required this.paragraphs,
+    required this.isSaved,
+    required this.palette,
+    required this.onOpenReader,
+    required this.onSaveToFolder,
+    required this.onCopyAll,
+    required this.onDismissScene,
+  });
+
+  @override
+  State<_SelectableSceneCard> createState() => _SelectableSceneCardState();
+}
+
+class _SelectableSceneCardState extends State<_SelectableSceneCard> {
+  bool _hasSelection = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    final scene = widget.scene;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Dismissible(
+        key: ValueKey('extract_${scene.id}'),
+        direction: _hasSelection
+            ? DismissDirection.none
+            : DismissDirection.startToEnd,
+        confirmDismiss: (_) async {
+          widget.onSaveToFolder();
+          return false;
+        },
+        background: Container(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.only(left: 20),
+          decoration: BoxDecoration(
+            color: p.accentSoft.withAlpha(200),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: p.accent.withAlpha(90)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.folder_copy_outlined, color: p.accent, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Save to Folder',
+                style: TextStyle(color: p.accent, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          decoration: BoxDecoration(
+            color: p.cardBase.withAlpha(205),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withAlpha(22)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: widget.onOpenReader,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            TagPill(text: scene.bookTag, palette: p),
+                            const SizedBox(width: 9),
+                            Flexible(
+                              child: Text(
+                                '${scene.hitCount} ${scene.hitCount == 1 ? "hit" : "hits"}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withAlpha(125),
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  GlassIconBtn(
+                    tooltip: 'Open reader',
+                    icon: Icons.open_in_full_rounded,
+                    onTap: widget.onOpenReader,
+                  ),
+                  const SizedBox(width: 7),
+                  GlassIconBtn(
+                    tooltip: 'Save to folder',
+                    icon: widget.isSaved
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    iconColor:
+                        widget.isSaved ? p.accent : const Color(0xFFC8C2D6),
+                    bgColor: widget.isSaved ? p.accentSoft.withAlpha(200) : null,
+                    onTap: widget.onSaveToFolder,
+                  ),
+                  const SizedBox(width: 7),
+                  GlassIconBtn(
+                    tooltip: 'Copy scene',
+                    icon: Icons.copy_rounded,
+                    onTap: widget.onCopyAll,
+                  ),
+                  const SizedBox(width: 7),
+                  GlassIconBtn(
+                    tooltip: 'Hide scene',
+                    icon: Icons.close_rounded,
+                    onTap: widget.onDismissScene,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SelectionArea(
+                onSelectionChanged: (content) {
+                  final next = (content?.plainText ?? '').isNotEmpty;
+                  if (next != _hasSelection && mounted) {
+                    setState(() => _hasSelection = next);
+                  }
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      scene.chapterTitle,
+                      style: const TextStyle(
+                        color: Color(0xFFF6F4FC),
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ...widget.paragraphs.map(
+                      (para) => HighlightedParagraph(paragraph: para, palette: p),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

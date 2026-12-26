@@ -326,3 +326,97 @@ class AppSettings {
     );
   }
 }
+
+class ArtAlbum {
+  final String id;
+  final String name;
+  final int createdAtMs;
+
+  const ArtAlbum({
+    required this.id,
+    required this.name,
+    required this.createdAtMs,
+  });
+
+  ArtAlbum copyWith({String? name}) {
+    return ArtAlbum(
+      id: id,
+      name: name ?? this.name,
+      createdAtMs: createdAtMs,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'createdAtMs': createdAtMs,
+      };
+
+  factory ArtAlbum.fromJson(Map<String, dynamic> json) {
+    return ArtAlbum(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? 'Album',
+      createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class ArtItem {
+  final String id;
+  final String albumId;
+  final String title;
+  final String artist;
+  final String note;
+  final String filePath;
+  final int createdAtMs;
+
+  const ArtItem({
+    required this.id,
+    required this.albumId,
+    required this.title,
+    this.artist = '',
+    this.note = '',
+    required this.filePath,
+    required this.createdAtMs,
+  });
+
+  ArtItem copyWith({
+    String? albumId,
+    String? title,
+    String? artist,
+    String? note,
+    String? filePath,
+  }) {
+    return ArtItem(
+      id: id,
+      albumId: albumId ?? this.albumId,
+      title: title ?? this.title,
+      artist: artist ?? this.artist,
+      note: note ?? this.note,
+      filePath: filePath ?? this.filePath,
+      createdAtMs: createdAtMs,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'albumId': albumId,
+        'title': title,
+        'artist': artist,
+        'note': note,
+        'filePath': filePath,
+        'createdAtMs': createdAtMs,
+      };
+
+  factory ArtItem.fromJson(Map<String, dynamic> json) {
+    return ArtItem(
+      id: json['id']?.toString() ?? '',
+      albumId: json['albumId']?.toString() ?? '',
+      title: json['title']?.toString() ?? 'Untitled Art',
+      artist: json['artist']?.toString() ?? '',
+      note: json['note']?.toString() ?? '',
+      filePath: json['filePath']?.toString() ?? '',
+      createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
+    );
+  }
+}

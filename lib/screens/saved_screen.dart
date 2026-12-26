@@ -807,36 +807,43 @@ class _SavedScreenState extends State<SavedScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            m.chapterTitle,
-            style: const TextStyle(
-              color: Color(0xFFF6F4FC),
-              fontSize: 15.5,
-              fontWeight: FontWeight.w700,
-              height: 1.3,
+          SelectionArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  m.chapterTitle,
+                  style: const TextStyle(
+                    color: Color(0xFFF6F4FC),
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ...m.paragraphs.map((para) => HighlightedParagraph(paragraph: para, palette: p)),
+                if (m.note.trim().isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: p.accentSoft.withAlpha(125),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: p.accent.withAlpha(55)),
+                    ),
+                    child: Text(
+                      m.note.trim(),
+                      style: TextStyle(
+                        color: p.accent.withAlpha(235),
+                        fontSize: 12.8,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          ...m.paragraphs.map((para) => HighlightedParagraph(paragraph: para, palette: p)),
-          if (m.note.trim().isNotEmpty)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(top: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: p.accentSoft.withAlpha(125),
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: p.accent.withAlpha(55)),
-              ),
-              child: Text(
-                m.note.trim(),
-                style: TextStyle(
-                  color: p.accent.withAlpha(235),
-                  fontSize: 12.8,
-                  height: 1.4,
-                ),
-              ),
-            ),
         ],
       ),
     );

@@ -46,25 +46,12 @@ class HighlightedParagraph extends StatelessWidget {
         }
         if (e > s) {
           spans.add(
-            WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                margin: const EdgeInsets.symmetric(horizontal: 1),
-                decoration: BoxDecoration(
-                  color: palette.accentStrong.withAlpha(72),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: Text(
-                  text.substring(s, e),
-                  style: TextStyle(
-                    color: const Color(0xFFFDFBFF),
-                    fontSize: fontSize,
-                    height: 1.3,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+            TextSpan(
+              text: text.substring(s, e),
+              style: TextStyle(
+                color: const Color(0xFFFDFBFF),
+                backgroundColor: palette.accentStrong.withAlpha(88),
+                fontWeight: FontWeight.w600,
               ),
             ),
           );
@@ -74,8 +61,8 @@ class HighlightedParagraph extends StatelessWidget {
       if (cursor < text.length) {
         spans.add(TextSpan(text: text.substring(cursor)));
       }
-      textWidget = RichText(
-        text: TextSpan(style: baseStyle, children: spans),
+      textWidget = Text.rich(
+        TextSpan(style: baseStyle, children: spans),
       );
     }
 

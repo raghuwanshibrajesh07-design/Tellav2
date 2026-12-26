@@ -9,8 +9,22 @@ import '../models/app_models.dart';
 class ArchiveData {
   final List<SavedFolder> folders;
   final List<SavedMoment> moments;
+  final List<ArtAlbum> artAlbums;
+  final List<ArtItem> artItems;
 
-  const ArchiveData({required this.folders, required this.moments});
+  const ArchiveData({
+    required this.folders,
+    required this.moments,
+    this.artAlbums = const [],
+    this.artItems = const [],
+  });
+}
+
+class ArtGalleryData {
+  final List<ArtAlbum> albums;
+  final List<ArtItem> items;
+
+  const ArtGalleryData({required this.albums, required this.items});
 }
 
 class StorageService {
@@ -33,6 +47,15 @@ class StorageService {
   static Future<Directory> booksDir() async {
     final base = await getApplicationDocumentsDirectory();
     final dir = Directory('${base.path}/tella_books');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  static Future<Directory> artsDir() async {
+    final base = await getApplicationDocumentsDirectory();
+    final dir = Directory('${base.path}/tella_arts');
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
@@ -181,16 +204,90 @@ class StorageService {
     return buf.toString();
   }
 
+  static Future<String> importArtCopy(String sourcePath, {String? fileName}) async {
+    final dir = await artsDir();
+    final ts = DateTime.now().microsecondsSinceEpoch;
+    final rawName = (fileName != null && fileName.trim().isNotEmpty)
+        ? fileName.trim()
+        : sourcePath.split(Platform.pathSeparator).last;
+    final dotIdx = rawName.lastIndexOf('.');
+    String ext = '.img';
+    if (dotIdx > 0 && dotIdx < rawName.length - 1) {
+      final candidate = rawName.substring(dotIdx).toLowerCase();
+      if (RegExp(r'^\.[a-z0-9]{2,5}$').hasMatch(candidate)) {
+        ext = candidate;
+      }
+    }
+    final stem = dotIdx > 0 ? rawName.substring(0, dotIdx) : rawName;
+    final safeStem = stem.replaceAll(RegExp(r'[^a-zA-Z0-9._-]+'), '_');
+    final trimmedStem = safeStem.isEmpty
+        ? 'art'
+        : (safeStem.length > 48 ? safeStem.substring(0, 48) : safeStem);
+    final dest = '${dir.path}/${ts}_$trimmedStem$ext';
+    await File(sourcePath).copy(dest);
+    return dest;
+  }
+
+  static Future<ArtGalleryData> loadArts() async {
+    try {
+      final dir = await _dataDir();
+      final file = File('${dir.path}/arts.json');
+      if (!await file.exists()) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final defaults = ArtGalleryData(
+          albums: [
+            ArtAlbum(id: 'art_satella', name: 'Satella', createdAtMs: now),
+            ArtAlbum(id: 'art_shadow_garden', name: 'Shadow Garden', createdAtMs: now + 1),
+          ],
+          items: const [],
+        );
+        await saveArts(defaults.albums, defaults.items);
+        return defaults;
+      }
+      final map = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final albums = (map['albums'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ArtAlbum.fromJson)
+          .where((a) => a.id.isNotEmpty && a.name.isNotEmpty)
+          .toList();
+      final items = (map['items'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ArtItem.fromJson)
+          .where((i) => i.id.isNotEmpty)
+          .toList();
+      return ArtGalleryData(albums: albums, items: items);
+    } catch (_) {
+      return const ArtGalleryData(albums: [], items: []);
+    }
+  }
+
+  static Future<void> saveArts(
+    List<ArtAlbum> albums,
+    List<ArtItem> items,
+  ) async {
+    final dir = await _dataDir();
+    final file = File('${dir.path}/arts.json');
+    await file.writeAsString(jsonEncode({
+      'version': 3,
+      'albums': albums.map((a) => a.toJson()).toList(),
+      'items': items.map((i) => i.toJson()).toList(),
+    }));
+  }
+
   static String buildBackupJson(
     List<SavedFolder> folders,
-    List<SavedMoment> moments,
-  ) {
+    List<SavedMoment> moments, {
+    List<ArtAlbum> artAlbums = const [],
+    List<ArtItem> artItems = const [],
+  }) {
     return const JsonEncoder.withIndent('  ').convert({
       'app': 'Tella',
-      'version': 2,
+      'version': 3,
       'exportedAt': DateTime.now().toIso8601String(),
       'folders': folders.map((f) => f.toJson()).toList(),
       'moments': moments.map((m) => m.toJson()).toList(),
+      'artAlbums': artAlbums.map((a) => a.toJson()).toList(),
+      'artItems': artItems.map((i) => i.toJson()).toList(),
     });
   }
 
@@ -207,7 +304,22 @@ class StorageService {
           .map(SavedMoment.fromJson)
           .where((m) => m.id.isNotEmpty)
           .toList();
-      return ArchiveData(folders: folders, moments: moments);
+      final artAlbums = (map['artAlbums'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ArtAlbum.fromJson)
+          .where((a) => a.id.isNotEmpty && a.name.isNotEmpty)
+          .toList();
+      final artItems = (map['artItems'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ArtItem.fromJson)
+          .where((i) => i.id.isNotEmpty)
+          .toList();
+      return ArchiveData(
+        folders: folders,
+        moments: moments,
+        artAlbums: artAlbums,
+        artItems: artItems,
+      );
     } catch (_) {
       return null;
     }

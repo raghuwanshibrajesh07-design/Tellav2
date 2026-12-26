@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'models/app_models.dart';
+import 'screens/art_screen.dart';
 import 'screens/extract_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/saved_screen.dart';
@@ -39,6 +40,8 @@ class _TellaAppState extends State<TellaApp> {
   List<LibraryBook> _books = [];
   List<SavedFolder> _folders = [];
   List<SavedMoment> _moments = [];
+  List<ArtAlbum> _artAlbums = [];
+  List<ArtItem> _artItems = [];
 
   @override
   void initState() {
@@ -50,12 +53,15 @@ class _TellaAppState extends State<TellaApp> {
     final settings = await StorageService.loadSettings();
     final books = await StorageService.loadLibrary();
     final archive = await StorageService.loadArchive();
+    final arts = await StorageService.loadArts();
     if (!mounted) return;
     setState(() {
       _settings = settings;
       _books = books;
       _folders = archive.folders;
       _moments = archive.moments;
+      _artAlbums = arts.albums;
+      _artItems = arts.items;
       _loaded = true;
     });
   }
@@ -191,6 +197,94 @@ class _TellaAppState extends State<TellaApp> {
     await StorageService.saveArchive(_folders, updated);
   }
 
+  Future<ArtAlbum> _createArtAlbum(String name) async {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final album = ArtAlbum(id: 'art_alb_$now', name: name, createdAtMs: now);
+    final updated = [..._artAlbums, album];
+    setState(() => _artAlbums = updated);
+    await StorageService.saveArts(updated, _artItems);
+    return album;
+  }
+
+  Future<void> _renameArtAlbum(String albumId, String newName) async {
+    final updated = _artAlbums
+        .map((a) => a.id == albumId ? a.copyWith(name: newName) : a)
+        .toList();
+    setState(() => _artAlbums = updated);
+    await StorageService.saveArts(updated, _artItems);
+  }
+
+  Future<void> _deleteArtAlbum(String albumId, bool deleteItems) async {
+    if (deleteItems) {
+      for (final item in _artItems) {
+        if (item.albumId == albumId) {
+          await _clearWallpaperIfMatches(item.filePath);
+          try {
+            final f = File(item.filePath);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+        }
+      }
+    }
+    final nextAlbums = _artAlbums.where((a) => a.id != albumId).toList();
+    final nextItems = deleteItems
+        ? _artItems.where((i) => i.albumId != albumId).toList()
+        : _artItems;
+    setState(() {
+      _artAlbums = nextAlbums;
+      _artItems = nextItems;
+    });
+    await StorageService.saveArts(nextAlbums, nextItems);
+  }
+
+  Future<void> _addArtItems(List<ArtItem> added) async {
+    final updated = [...added, ..._artItems];
+    setState(() => _artItems = updated);
+    await StorageService.saveArts(_artAlbums, updated);
+  }
+
+  Future<void> _updateArtItem(ArtItem updatedItem) async {
+    final updated = _artItems
+        .map((i) => i.id == updatedItem.id ? updatedItem : i)
+        .toList();
+    setState(() => _artItems = updated);
+    await StorageService.saveArts(_artAlbums, updated);
+  }
+
+  Future<void> _deleteArtItem(String itemId, {bool deleteFile = true}) async {
+    if (deleteFile) {
+      for (final item in _artItems) {
+        if (item.id == itemId) {
+          await _clearWallpaperIfMatches(item.filePath);
+          try {
+            final f = File(item.filePath);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+        }
+      }
+    }
+    final updated = _artItems.where((i) => i.id != itemId).toList();
+    setState(() => _artItems = updated);
+    await StorageService.saveArts(_artAlbums, updated);
+  }
+
+  Future<void> _restoreArtItem(ArtItem restored) async {
+    if (_artItems.any((i) => i.id == restored.id)) return;
+    final updated = [restored, ..._artItems];
+    setState(() => _artItems = updated);
+    await StorageService.saveArts(_artAlbums, updated);
+  }
+
+  Future<void> _setArtAsWallpaper(String path) async {
+    await _updateSettings(_settings.copyWith(wallpaperPath: path));
+  }
+
+  Future<void> _clearWallpaperIfMatches(String path) async {
+    if (_settings.wallpaperPath == path) {
+      await _updateSettings(_settings.copyWith(clearWallpaper: true));
+    }
+  }
+
   Future<void> _importArchive(ArchiveData restored) async {
     final existingFolderIds = _folders.map((f) => f.id).toSet();
     final mergedFolders = [
@@ -202,11 +296,28 @@ class _TellaAppState extends State<TellaApp> {
       ...restored.moments.where((m) => !existingMomentIds.contains(m.id)),
       ..._moments,
     ];
+
+    final existingAlbumIds = _artAlbums.map((a) => a.id).toSet();
+    final mergedArtAlbums = [
+      ..._artAlbums,
+      ...restored.artAlbums.where((a) => !existingAlbumIds.contains(a.id)),
+    ];
+    final existingArtIds = _artItems.map((i) => i.id).toSet();
+    final mergedArtItems = [
+      ...restored.artItems.where((i) => !existingArtIds.contains(i.id)),
+      ..._artItems,
+    ];
+
     setState(() {
       _folders = mergedFolders;
       _moments = mergedMoments;
+      _artAlbums = mergedArtAlbums;
+      _artItems = mergedArtItems;
     });
     await StorageService.saveArchive(mergedFolders, mergedMoments);
+    if (restored.artAlbums.isNotEmpty || restored.artItems.isNotEmpty) {
+      await StorageService.saveArts(mergedArtAlbums, mergedArtItems);
+    }
   }
 
   Widget _buildBackground(TellaAccent palette) {
@@ -257,9 +368,9 @@ class _TellaAppState extends State<TellaApp> {
   Widget _buildFloatingNavBar(TellaAccent p) {
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        18,
+        12,
         0,
-        18,
+        12,
         MediaQuery.of(context).padding.bottom + 14,
       ),
       child: ClipRRect(
@@ -291,7 +402,14 @@ class _TellaAppState extends State<TellaApp> {
                   p,
                   badge: _moments.isNotEmpty ? _moments.length : null,
                 ),
-                _navItem(3, Icons.tune_rounded, 'Settings', p),
+                _navItem(
+                  3,
+                  Icons.collections_outlined,
+                  'Art',
+                  p,
+                  badge: _artItems.isNotEmpty ? _artItems.length : null,
+                ),
+                _navItem(4, Icons.tune_rounded, 'Settings', p),
               ],
             ),
           ),
@@ -319,13 +437,13 @@ class _TellaAppState extends State<TellaApp> {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                Icon(icon, size: 22, color: color),
+                Icon(icon, size: 21, color: color),
                 if (badge != null)
                   Positioned(
-                    right: -12,
+                    right: -11,
                     top: -6,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                      padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.5),
                       decoration: BoxDecoration(
                         color: p.accent,
                         borderRadius: BorderRadius.circular(10),
@@ -334,7 +452,7 @@ class _TellaAppState extends State<TellaApp> {
                         badge > 99 ? '99+' : '$badge',
                         style: TextStyle(
                           color: p.onAccent,
-                          fontSize: 9.5,
+                          fontSize: 9.0,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -345,9 +463,11 @@ class _TellaAppState extends State<TellaApp> {
             const SizedBox(height: 3),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: active ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
@@ -411,11 +531,28 @@ class _TellaAppState extends State<TellaApp> {
                     onDeleteMoment: _deleteMoment,
                     onRestoreMoment: _restoreMoment,
                   ),
+                  ArtScreen(
+                    palette: palette,
+                    albums: _artAlbums,
+                    items: _artItems,
+                    currentWallpaperPath: _settings.wallpaperPath,
+                    onCreateAlbum: _createArtAlbum,
+                    onRenameAlbum: _renameArtAlbum,
+                    onDeleteAlbum: _deleteArtAlbum,
+                    onAddArtItems: _addArtItems,
+                    onUpdateArtItem: _updateArtItem,
+                    onDeleteArtItem: _deleteArtItem,
+                    onRestoreArtItem: _restoreArtItem,
+                    onSetWallpaper: _setArtAsWallpaper,
+                    onClearWallpaperIfMatches: _clearWallpaperIfMatches,
+                  ),
                   SettingsScreen(
                     palette: palette,
                     settings: _settings,
                     folders: _folders,
                     moments: _moments,
+                    artAlbums: _artAlbums,
+                    artItems: _artItems,
                     onUpdateSettings: _updateSettings,
                     onImportArchive: _importArchive,
                   ),
