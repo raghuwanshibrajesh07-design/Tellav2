@@ -74,6 +74,30 @@ String _callInspectIsolate(String filePath) {
   }
 }
 
+typedef _TellaGetChapterNative = Pointer<Utf8> Function(Pointer<Utf8>);
+typedef _TellaGetChapterDart = Pointer<Utf8> Function(Pointer<Utf8>);
+
+String _callGetChapterIsolate(String requestJson) {
+  final lib = _openRustLib();
+  final getChapterFn = lib.lookupFunction<_TellaGetChapterNative, _TellaGetChapterDart>('tella_get_chapter');
+  final freeFn = lib.lookupFunction<_TellaFreeNative, _TellaFreeDart>('tella_free_string');
+
+  final inputPtr = requestJson.toNativeUtf8();
+  try {
+    final resultPtr = getChapterFn(inputPtr);
+    if (resultPtr == nullptr) {
+      return '{"ok":false,"chapter_index":0,"total_chapters":0,"chapter_title":"","paragraphs":[],"error":"Empty Rust response"}';
+    }
+    try {
+      return resultPtr.toDartString();
+    } finally {
+      freeFn(resultPtr);
+    }
+  } finally {
+    calloc.free(inputPtr);
+  }
+}
+
 class RustBookInspection {
   final bool ok;
   final int chapters;
@@ -104,6 +128,34 @@ class RustBridge {
       );
     } catch (e) {
       return RustBookInspection(ok: false, chapters: 0, words: 0, error: e.toString());
+    }
+  }
+
+  static Future<ChapterData> getChapter({
+    required String path,
+    required int chapterIndex,
+    List<String> keywords = const [],
+    bool wholeWord = true,
+  }) async {
+    try {
+      final payload = jsonEncode({
+        'path': path,
+        'chapter_index': chapterIndex,
+        'keywords': keywords,
+        'whole_word': wholeWord,
+      });
+      final raw = await Isolate.run(() => _callGetChapterIsolate(payload));
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      return ChapterData.fromJson(map);
+    } catch (e) {
+      return ChapterData(
+        ok: false,
+        chapterIndex: chapterIndex,
+        totalChapters: 0,
+        chapterTitle: '',
+        paragraphs: const [],
+        error: e.toString(),
+      );
     }
   }
 

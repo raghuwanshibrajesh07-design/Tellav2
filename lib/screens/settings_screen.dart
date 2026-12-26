@@ -18,6 +18,8 @@ class SettingsScreen extends StatefulWidget {
   final List<ArtItem> artItems;
   final Future<void> Function(AppSettings updated) onUpdateSettings;
   final Future<void> Function(ArchiveData restored) onImportArchive;
+  final Future<({int moments, int artworks})> Function(ArchiveData restored)?
+      onRestoreFullBackup;
 
   const SettingsScreen({
     super.key,
@@ -29,6 +31,7 @@ class SettingsScreen extends StatefulWidget {
     this.artItems = const [],
     required this.onUpdateSettings,
     required this.onImportArchive,
+    this.onRestoreFullBackup,
   });
 
   @override
@@ -37,6 +40,8 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _presetCtrl;
+  bool _zipExporting = false;
+  bool _zipRestoring = false;
 
   @override
   void initState() {
@@ -54,6 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.image,
       allowMultiple: false,
+      compressionQuality: 0,
     );
     if (result == null || result.files.isEmpty) return;
     final path = result.files.first.path;
@@ -61,6 +67,97 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final savedPath = await StorageService.saveWallpaperCopy(path);
     await widget.onUpdateSettings(widget.settings.copyWith(wallpaperPath: savedPath));
+  }
+
+  Future<void> _exportFullZip() async {
+    if (_zipExporting || _zipRestoring) return;
+    setState(() => _zipExporting = true);
+    File? tempZip;
+    try {
+      tempZip = await StorageService.exportFullZipBackup(
+        folders: widget.folders,
+        moments: widget.moments,
+        artAlbums: widget.artAlbums,
+        artItems: widget.artItems,
+      );
+      final bytes = await tempZip.readAsBytes();
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Export Full Backup (.zip)',
+        fileName: 'tella_full_backup.zip',
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+        bytes: bytes,
+      );
+      if (savedPath != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Full lossless backup (.zip) saved')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to export backup: $e')),
+        );
+      }
+    } finally {
+      if (tempZip != null) {
+        try {
+          if (await tempZip.exists()) await tempZip.delete();
+        } catch (_) {}
+      }
+      if (mounted) setState(() => _zipExporting = false);
+    }
+  }
+
+  Future<void> _restoreFullZip() async {
+    if (_zipExporting || _zipRestoring) return;
+    final res = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+      allowMultiple: false,
+    );
+    if (res == null || res.files.isEmpty) return;
+    final path = res.files.first.path;
+    if (path == null) return;
+
+    setState(() => _zipRestoring = true);
+    try {
+      final restored = await StorageService.restoreFullZipBackup(path);
+      if (restored == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Invalid Tella full backup (.zip) file.')),
+          );
+        }
+        return;
+      }
+
+      int addedMoments = restored.moments.length;
+      int addedArt = restored.artItems.length;
+      if (widget.onRestoreFullBackup != null) {
+        final counts = await widget.onRestoreFullBackup!(restored);
+        addedMoments = counts.moments;
+        addedArt = counts.artworks;
+      } else {
+        await widget.onImportArchive(restored);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Restored $addedMoments moments & $addedArt artworks'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Restore failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _zipRestoring = false);
+    }
   }
 
   Future<void> _exportBackup() async {
@@ -171,7 +268,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Tella v3 • Rust Native Core',
+                  'Tella v3.1 • Rust Native Core',
                   style: TextStyle(color: Colors.white.withAlpha(140), fontSize: 13),
                 ),
               ],
@@ -391,7 +488,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
-          // Backup & Restore
+          // Full Lossless Backup (.zip)
+          _sectionCard(
+            title: 'Full Backup (Moments + Art)',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Lossless uncompressed .zip containing saved moments, art metadata, and every artwork image.',
+                  style: TextStyle(
+                    color: Colors.white.withAlpha(140),
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: p.accent,
+                      foregroundColor: p.onAccent,
+                      padding: const EdgeInsets.symmetric(vertical: 12.5),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: (_zipExporting || _zipRestoring)
+                        ? null
+                        : _exportFullZip,
+                    icon: _zipExporting
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: p.onAccent,
+                            ),
+                          )
+                        : const Icon(Icons.archive_outlined, size: 18),
+                    label: Text(
+                      _zipExporting ? 'Exporting Backup...' : 'Export Full Backup (.zip)',
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFE0DCEB),
+                      side: BorderSide(color: p.accent.withAlpha(105)),
+                      padding: const EdgeInsets.symmetric(vertical: 12.5),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: (_zipExporting || _zipRestoring)
+                        ? null
+                        : _restoreFullZip,
+                    icon: _zipRestoring
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: p.accent,
+                            ),
+                          )
+                        : const Icon(Icons.unarchive_outlined, size: 18),
+                    label: Text(
+                      _zipRestoring ? 'Restoring Backup...' : 'Restore Full Backup (.zip)',
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Backup & Restore (JSON — v2 compatible)
           _sectionCard(
             title: 'Saved Archive Backup',
             child: Row(

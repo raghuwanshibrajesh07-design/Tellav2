@@ -95,6 +95,7 @@ class _ArtScreenState extends State<ArtScreen> {
     final res = await FilePicker.platform.pickFiles(
       type: FileType.image,
       allowMultiple: true,
+      compressionQuality: 0,
     );
     if (res == null || res.files.isEmpty) return;
 

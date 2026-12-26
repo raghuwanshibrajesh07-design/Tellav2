@@ -110,7 +110,13 @@ class ExtractedScene {
   final String bookId;
   final String bookTag;
   final String bookTitle;
+  final String bookPath;
+  final int chapterIndex;
+  final int totalChapters;
   final String chapterTitle;
+  final int matchParagraphIndex;
+  final int startParagraphIndex;
+  final int endParagraphIndex;
   final int hitCount;
   final List<SceneParagraph> paragraphs;
 
@@ -119,7 +125,13 @@ class ExtractedScene {
     required this.bookId,
     required this.bookTag,
     required this.bookTitle,
+    this.bookPath = '',
+    this.chapterIndex = 0,
+    this.totalChapters = 0,
     required this.chapterTitle,
+    this.matchParagraphIndex = 0,
+    this.startParagraphIndex = 0,
+    this.endParagraphIndex = 0,
     required this.hitCount,
     required this.paragraphs,
   });
@@ -135,12 +147,53 @@ class ExtractedScene {
       bookId: json['book_id']?.toString() ?? '',
       bookTag: json['book_tag']?.toString() ?? '',
       bookTitle: json['book_title']?.toString() ?? '',
+      bookPath: json['book_path']?.toString() ?? '',
+      chapterIndex: (json['chapter_index'] as num?)?.toInt() ?? 0,
+      totalChapters: (json['total_chapters'] as num?)?.toInt() ?? 0,
       chapterTitle: json['chapter_title']?.toString() ?? '',
+      matchParagraphIndex:
+          (json['match_paragraph_index'] as num?)?.toInt() ?? 0,
+      startParagraphIndex:
+          (json['start_paragraph_index'] as num?)?.toInt() ?? 0,
+      endParagraphIndex: (json['end_paragraph_index'] as num?)?.toInt() ?? 0,
       hitCount: (json['hit_count'] as num?)?.toInt() ?? 0,
       paragraphs: rawParas
           .whereType<Map<String, dynamic>>()
           .map(SceneParagraph.fromJson)
           .toList(),
+    );
+  }
+}
+
+class ChapterData {
+  final bool ok;
+  final int chapterIndex;
+  final int totalChapters;
+  final String chapterTitle;
+  final List<SceneParagraph> paragraphs;
+  final String? error;
+
+  const ChapterData({
+    required this.ok,
+    required this.chapterIndex,
+    required this.totalChapters,
+    required this.chapterTitle,
+    required this.paragraphs,
+    this.error,
+  });
+
+  factory ChapterData.fromJson(Map<String, dynamic> json) {
+    final rawParas = json['paragraphs'] as List<dynamic>? ?? const [];
+    return ChapterData(
+      ok: json['ok'] as bool? ?? false,
+      chapterIndex: (json['chapter_index'] as num?)?.toInt() ?? 0,
+      totalChapters: (json['total_chapters'] as num?)?.toInt() ?? 0,
+      chapterTitle: json['chapter_title']?.toString() ?? '',
+      paragraphs: rawParas
+          .whereType<Map<String, dynamic>>()
+          .map(SceneParagraph.fromJson)
+          .toList(),
+      error: json['error']?.toString(),
     );
   }
 }

@@ -285,15 +285,17 @@ class _TellaAppState extends State<TellaApp> {
     }
   }
 
-  Future<void> _importArchive(ArchiveData restored) async {
+  Future<({int moments, int artworks})> _importArchive(ArchiveData restored) async {
     final existingFolderIds = _folders.map((f) => f.id).toSet();
     final mergedFolders = [
       ..._folders,
       ...restored.folders.where((f) => !existingFolderIds.contains(f.id)),
     ];
     final existingMomentIds = _moments.map((m) => m.id).toSet();
+    final newMoments =
+        restored.moments.where((m) => !existingMomentIds.contains(m.id)).toList();
     final mergedMoments = [
-      ...restored.moments.where((m) => !existingMomentIds.contains(m.id)),
+      ...newMoments,
       ..._moments,
     ];
 
@@ -303,8 +305,10 @@ class _TellaAppState extends State<TellaApp> {
       ...restored.artAlbums.where((a) => !existingAlbumIds.contains(a.id)),
     ];
     final existingArtIds = _artItems.map((i) => i.id).toSet();
+    final newArtItems =
+        restored.artItems.where((i) => !existingArtIds.contains(i.id)).toList();
     final mergedArtItems = [
-      ...restored.artItems.where((i) => !existingArtIds.contains(i.id)),
+      ...newArtItems,
       ..._artItems,
     ];
 
@@ -318,6 +322,7 @@ class _TellaAppState extends State<TellaApp> {
     if (restored.artAlbums.isNotEmpty || restored.artItems.isNotEmpty) {
       await StorageService.saveArts(mergedArtAlbums, mergedArtItems);
     }
+    return (moments: newMoments.length, artworks: newArtItems.length);
   }
 
   Widget _buildBackground(TellaAccent palette) {
@@ -555,6 +560,7 @@ class _TellaAppState extends State<TellaApp> {
                     artItems: _artItems,
                     onUpdateSettings: _updateSettings,
                     onImportArchive: _importArchive,
+                    onRestoreFullBackup: _importArchive,
                   ),
                 ],
               ),

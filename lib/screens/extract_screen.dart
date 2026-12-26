@@ -10,6 +10,7 @@ import '../services/rust_bridge.dart';
 import '../services/storage_service.dart';
 import '../theme/tella_theme.dart';
 import '../widgets/scene_widgets.dart';
+import 'chapter_reader_screen.dart';
 
 class ExtractScreen extends StatefulWidget {
   final TellaAccent palette;
@@ -45,6 +46,8 @@ class _ExtractScreenState extends State<ExtractScreen> {
   String? _selectedBookId; // null = All Volumes
   bool _isSearching = false;
   ExtractionResult? _result;
+  List<String> _lastKeywords = const [];
+  bool _lastWholeWord = true;
   final Set<String> _dismissedIds = {};
   bool _compactMode = false;
 
@@ -59,6 +62,40 @@ class _ExtractScreenState extends State<ExtractScreen> {
     if (_selectedBookId == null) return enabled;
     final filtered = enabled.where((b) => b.id == _selectedBookId).toList();
     return filtered.isEmpty ? enabled : filtered;
+  }
+
+  String _resolveBookPath(ExtractedScene scene) {
+    if (scene.bookPath.isNotEmpty) return scene.bookPath;
+    for (final b in widget.books) {
+      if (b.id == scene.bookId) return b.filePath;
+    }
+    return '';
+  }
+
+  void _openChapterReader(ExtractedScene scene) {
+    final path = _resolveBookPath(scene);
+    if (path.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Source book file not found in Library.')),
+      );
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChapterReaderScreen(
+          palette: widget.palette,
+          settings: widget.settings,
+          bookPath: path,
+          bookTag: scene.bookTag,
+          bookTitle: scene.bookTitle,
+          initialChapterIndex: scene.chapterIndex,
+          initialMatchParagraphIndex: scene.matchParagraphIndex,
+          keywords: _lastKeywords,
+          wholeWord: _lastWholeWord,
+        ),
+      ),
+    );
   }
 
   Future<void> _runSearch() async {
@@ -91,6 +128,8 @@ class _ExtractScreenState extends State<ExtractScreen> {
     setState(() {
       _isSearching = true;
       _dismissedIds.clear();
+      _lastKeywords = keywords;
+      _lastWholeWord = _wholeWord;
     });
 
     final res = await RustBridge.extract(
@@ -365,6 +404,37 @@ class _ExtractScreenState extends State<ExtractScreen> {
                         style: TextStyle(color: Colors.white.withAlpha(130), fontSize: 12.5),
                       ),
                       const Spacer(),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _openChapterReader(scene);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: widget.palette.accentSoft.withAlpha(205),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: widget.palette.accent.withAlpha(90)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.menu_book_rounded, size: 14, color: widget.palette.accent),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Open Chapter',
+                                style: TextStyle(
+                                  color: widget.palette.accent,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       GlassIconBtn(
                         icon: Icons.bookmark_add_outlined,
                         iconColor: widget.palette.accent,
@@ -835,6 +905,7 @@ class _ExtractScreenState extends State<ExtractScreen> {
       isSaved: isSaved,
       palette: p,
       onOpenReader: () => _openReaderSheet(scene),
+      onReadInChapter: () => _openChapterReader(scene),
       onSaveToFolder: () => _showFolderPicker(scene),
       onCopyAll: () {
         Clipboard.setData(ClipboardData(text: scene.plainText()));
@@ -940,6 +1011,7 @@ class _SelectableSceneCard extends StatefulWidget {
   final bool isSaved;
   final TellaAccent palette;
   final VoidCallback onOpenReader;
+  final VoidCallback onReadInChapter;
   final VoidCallback onSaveToFolder;
   final VoidCallback onCopyAll;
   final VoidCallback onDismissScene;
@@ -951,6 +1023,7 @@ class _SelectableSceneCard extends StatefulWidget {
     required this.isSaved,
     required this.palette,
     required this.onOpenReader,
+    required this.onReadInChapter,
     required this.onSaveToFolder,
     required this.onCopyAll,
     required this.onDismissScene,
@@ -1092,6 +1165,37 @@ class _SelectableSceneCardState extends State<_SelectableSceneCard> {
                       (para) => HighlightedParagraph(paragraph: para, palette: p),
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 2),
+              Align(
+                alignment: Alignment.centerRight,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: widget.onReadInChapter,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: p.accentSoft.withAlpha(175),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.accent.withAlpha(75)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.menu_book_rounded, size: 13.5, color: p.accent),
+                        const SizedBox(width: 5),
+                        Text(
+                          'Read in Chapter',
+                          style: TextStyle(
+                            color: p.accent,
+                            fontSize: 11.8,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],

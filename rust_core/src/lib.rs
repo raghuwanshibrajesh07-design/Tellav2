@@ -52,9 +52,36 @@ struct SceneOut {
     book_id: String,
     book_tag: String,
     book_title: String,
+    book_path: String,
+    chapter_index: usize,
+    total_chapters: usize,
     chapter_title: String,
+    match_paragraph_index: usize,
+    start_paragraph_index: usize,
+    end_paragraph_index: usize,
     hit_count: usize,
     paragraphs: Vec<ParagraphOut>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChapterRequest {
+    path: String,
+    chapter_index: usize,
+    #[serde(default)]
+    keywords: Vec<String>,
+    #[serde(default)]
+    whole_word: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct ChapterResponse {
+    ok: bool,
+    chapter_index: usize,
+    total_chapters: usize,
+    chapter_title: String,
+    paragraphs: Vec<ParagraphOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,6 +197,138 @@ pub extern "C" fn tella_extract(request_json_ptr: *const c_char) -> *mut c_char 
     into_c_string(serde_json::to_string(&resp).unwrap_or_default())
 }
 
+#[no_mangle]
+pub extern "C" fn tella_get_chapter(request_json_ptr: *const c_char) -> *mut c_char {
+    if request_json_ptr.is_null() {
+        return into_c_string(
+            serde_json::to_string(&ChapterResponse {
+                ok: false,
+                chapter_index: 0,
+                total_chapters: 0,
+                chapter_title: String::new(),
+                paragraphs: vec![],
+                error: Some("Null request pointer".to_string()),
+            })
+            .unwrap_or_default(),
+        );
+    }
+
+    let req_str = unsafe { CStr::from_ptr(request_json_ptr) }
+        .to_string_lossy()
+        .to_string();
+    let resp = run_get_chapter(&req_str);
+    into_c_string(serde_json::to_string(&resp).unwrap_or_default())
+}
+
+fn build_keyword_regex(keywords: &[String], whole_word: bool) -> Result<Option<Regex>, String> {
+    let mut clean: Vec<String> = keywords
+        .iter()
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .collect();
+
+    if clean.is_empty() {
+        return Ok(None);
+    }
+
+    // Match longest keywords first so multi-word phrases win over substrings
+    clean.sort_by(|a, b| b.len().cmp(&a.len()));
+    let escaped: Vec<String> = clean.iter().map(|k| regex::escape(k)).collect();
+    let joined = escaped.join("|");
+    let pattern = if whole_word {
+        format!(r"(?i)\b(?:{})\b", joined)
+    } else {
+        format!(r"(?i)(?:{})", joined)
+    };
+
+    Regex::new(&pattern)
+        .map(Some)
+        .map_err(|e| format!("Regex build error: {}", e))
+}
+
+fn find_utf16_highlights(re: &Regex, text: &str) -> Vec<[usize; 2]> {
+    let mut spans = Vec::new();
+    for m in re.find_iter(text) {
+        let utf16_start = text[..m.start()].encode_utf16().count();
+        let utf16_end = text[..m.end()].encode_utf16().count();
+        spans.push([utf16_start, utf16_end]);
+    }
+    spans
+}
+
+fn run_get_chapter(req_json: &str) -> ChapterResponse {
+    let req: ChapterRequest = match serde_json::from_str(req_json) {
+        Ok(r) => r,
+        Err(e) => {
+            return ChapterResponse {
+                ok: false,
+                chapter_index: 0,
+                total_chapters: 0,
+                chapter_title: String::new(),
+                paragraphs: vec![],
+                error: Some(format!("Invalid chapter request JSON: {}", e)),
+            };
+        }
+    };
+
+    let chapters = match parse_book_chapters(&req.path) {
+        Ok((_, chs)) => chs,
+        Err(e) => {
+            return ChapterResponse {
+                ok: false,
+                chapter_index: req.chapter_index,
+                total_chapters: 0,
+                chapter_title: String::new(),
+                paragraphs: vec![],
+                error: Some(e),
+            };
+        }
+    };
+
+    let total_chapters = chapters.len();
+    if req.chapter_index >= total_chapters {
+        return ChapterResponse {
+            ok: false,
+            chapter_index: req.chapter_index,
+            total_chapters,
+            chapter_title: String::new(),
+            paragraphs: vec![],
+            error: Some(format!(
+                "Chapter index {} out of range (total {})",
+                req.chapter_index, total_chapters
+            )),
+        };
+    }
+
+    let re = build_keyword_regex(&req.keywords, req.whole_word).ok().flatten();
+    let chapter = &chapters[req.chapter_index];
+    let paragraphs: Vec<ParagraphOut> = chapter
+        .paragraphs
+        .iter()
+        .map(|text| {
+            let highlights = match &re {
+                Some(rx) => find_utf16_highlights(rx, text),
+                None => vec![],
+            };
+            let is_hit = !highlights.is_empty();
+            ParagraphOut {
+                text: text.clone(),
+                is_hit,
+                highlights,
+            }
+        })
+        .collect();
+
+    ChapterResponse {
+        ok: true,
+        chapter_index: req.chapter_index,
+        total_chapters,
+        chapter_title: chapter.title.clone(),
+        paragraphs,
+        error: None,
+    }
+}
+
 fn run_extract(req_json: &str) -> ExtractResponse {
     let start = Instant::now();
     let req: ExtractRequest = match serde_json::from_str(req_json) {
@@ -186,36 +345,18 @@ fn run_extract(req_json: &str) -> ExtractResponse {
         }
     };
 
-    let mut clean_keywords: Vec<String> = req
-        .keywords
-        .into_iter()
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-        .collect();
-
-    if clean_keywords.is_empty() {
-        return ExtractResponse {
-            ok: true,
-            elapsed_ms: start.elapsed().as_secs_f64() * 1000.0,
-            total_chapters: 0,
-            total_mentions: 0,
-            scenes: vec![],
-            error: None,
-        };
-    }
-
-    // Match longest keywords first so multi-word phrases win over substrings
-    clean_keywords.sort_by(|a, b| b.len().cmp(&a.len()));
-    let escaped: Vec<String> = clean_keywords.iter().map(|k| regex::escape(k)).collect();
-    let joined = escaped.join("|");
-    let pattern = if req.whole_word {
-        format!(r"(?i)\b(?:{})\b", joined)
-    } else {
-        format!(r"(?i)(?:{})", joined)
-    };
-
-    let re = match Regex::new(&pattern) {
-        Ok(r) => r,
+    let re = match build_keyword_regex(&req.keywords, req.whole_word) {
+        Ok(Some(r)) => r,
+        Ok(None) => {
+            return ExtractResponse {
+                ok: true,
+                elapsed_ms: start.elapsed().as_secs_f64() * 1000.0,
+                total_chapters: 0,
+                total_mentions: 0,
+                scenes: vec![],
+                error: None,
+            };
+        }
         Err(e) => {
             return ExtractResponse {
                 ok: false,
@@ -223,7 +364,7 @@ fn run_extract(req_json: &str) -> ExtractResponse {
                 total_chapters: 0,
                 total_mentions: 0,
                 scenes: vec![],
-                error: Some(format!("Regex build error: {}", e)),
+                error: Some(e),
             };
         }
     };
@@ -239,7 +380,8 @@ fn run_extract(req_json: &str) -> ExtractResponse {
             Ok((_, chs)) => chs,
             Err(_) => continue,
         };
-        total_chapters += chapters.len();
+        let book_chapter_count = chapters.len();
+        total_chapters += book_chapter_count;
 
         for (ch_idx, chapter) in chapters.iter().enumerate() {
             let p_len = chapter.paragraphs.len();
@@ -254,12 +396,7 @@ fn run_extract(req_json: &str) -> ExtractResponse {
                 if req.dialogue_only && !is_dialogue(para) {
                     continue;
                 }
-                let mut spans: Vec<[usize; 2]> = Vec::new();
-                for m in re.find_iter(para) {
-                    let utf16_start = para[..m.start()].encode_utf16().count();
-                    let utf16_end = para[..m.end()].encode_utf16().count();
-                    spans.push([utf16_start, utf16_end]);
-                }
+                let spans = find_utf16_highlights(&re, para);
                 if !spans.is_empty() {
                     total_mentions += spans.len();
                     hit_indices.push(p_idx);
@@ -292,10 +429,14 @@ fn run_extract(req_json: &str) -> ExtractResponse {
                     break;
                 }
                 let mut scene_hits: usize = 0;
+                let mut first_match_idx: Option<usize> = None;
                 let mut paragraphs_out: Vec<ParagraphOut> = Vec::with_capacity(r_end - r_start + 1);
                 for p_idx in r_start..=r_end {
                     let spans = hit_spans_map.remove(&p_idx).unwrap_or_default();
                     let is_hit = !spans.is_empty();
+                    if is_hit && first_match_idx.is_none() {
+                        first_match_idx = Some(p_idx);
+                    }
                     scene_hits += spans.len();
                     paragraphs_out.push(ParagraphOut {
                         text: chapter.paragraphs[p_idx].clone(),
@@ -309,7 +450,13 @@ fn run_extract(req_json: &str) -> ExtractResponse {
                     book_id: book.id.clone(),
                     book_tag: book.tag.clone(),
                     book_title: book.title.clone(),
+                    book_path: book.path.clone(),
+                    chapter_index: ch_idx,
+                    total_chapters: book_chapter_count,
                     chapter_title: chapter.title.clone(),
+                    match_paragraph_index: first_match_idx.unwrap_or(r_start),
+                    start_paragraph_index: r_start,
+                    end_paragraph_index: r_end,
                     hit_count: scene_hits,
                     paragraphs: paragraphs_out,
                 });
@@ -783,6 +930,79 @@ mod tests {
         let utf16: Vec<u16> = hit_p.text.encode_utf16().collect();
         let extracted = String::from_utf16(&utf16[start..end]).unwrap();
         assert_eq!(extracted, "Satella");
+        assert_eq!(resp.scenes[0].book_path, test_path.to_string_lossy());
+        assert_eq!(resp.scenes[0].chapter_index, 0);
+        assert_eq!(resp.scenes[0].total_chapters, 1);
+        assert_eq!(resp.scenes[0].match_paragraph_index, 1);
+        assert_eq!(resp.scenes[0].start_paragraph_index, 0);
+        assert_eq!(resp.scenes[0].end_paragraph_index, 2);
+
+        let ch_req = serde_json::json!({
+            "path": test_path.to_string_lossy(),
+            "chapter_index": 0,
+            "keywords": ["Satella"],
+            "whole_word": true
+        });
+        let ch_resp = run_get_chapter(&ch_req.to_string());
+        assert!(ch_resp.ok);
+        assert_eq!(ch_resp.total_chapters, 1);
+        assert_eq!(ch_resp.chapter_title, "Chapter 1: Shadow Garden");
+        assert_eq!(ch_resp.paragraphs.len(), 3);
+        assert!(ch_resp.paragraphs[1].is_hit);
+
+        let oob_req = serde_json::json!({
+            "path": test_path.to_string_lossy(),
+            "chapter_index": 5
+        });
+        let oob_resp = run_get_chapter(&oob_req.to_string());
+        assert!(!oob_resp.ok);
+        assert!(oob_resp.error.is_some());
+
+        let _ = fs::remove_file(&test_path);
+    }
+
+    #[test]
+    fn test_get_chapter_multi_chapter_navigation() {
+        let dir = std::env::temp_dir();
+        let test_path = dir.join("tella_unit_test_multi_ch.txt");
+        let mut f = File::create(&test_path).unwrap();
+        writeln!(f, "Chapter 1: First").unwrap();
+        writeln!(f, "Opening paragraph one.").unwrap();
+        writeln!(f, "Chapter 2: Second").unwrap();
+        writeln!(f, "Intro line before match.").unwrap();
+        writeln!(f, "Satella appeared in the mist.").unwrap();
+        writeln!(f, "Closing line after match.").unwrap();
+
+        let req = serde_json::json!({
+            "books": [{
+                "id": "b2",
+                "tag": "V2",
+                "title": "Multi Ch Vol",
+                "path": test_path.to_string_lossy()
+            }],
+            "keywords": ["Satella"],
+            "dialogue_only": false,
+            "whole_word": true,
+            "context_paragraphs": 1,
+            "max_scenes": 50
+        });
+        let resp = run_extract(&req.to_string());
+        assert!(resp.ok);
+        assert_eq!(resp.scenes.len(), 1);
+        assert_eq!(resp.scenes[0].chapter_index, 1);
+        assert_eq!(resp.scenes[0].total_chapters, 2);
+        assert_eq!(resp.scenes[0].match_paragraph_index, 1);
+
+        let ch0 = run_get_chapter(
+            &serde_json::json!({
+                "path": test_path.to_string_lossy(),
+                "chapter_index": 0
+            })
+            .to_string(),
+        );
+        assert!(ch0.ok);
+        assert_eq!(ch0.chapter_title, "Chapter 1: First");
+        assert_eq!(ch0.paragraphs.len(), 1);
 
         let _ = fs::remove_file(&test_path);
     }
