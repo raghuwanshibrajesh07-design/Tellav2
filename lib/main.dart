@@ -421,70 +421,75 @@ class _TellaAppState extends State<TellaApp> {
                 )
               : img,
           Container(
-            color: TellaTokens.surfaceBase
-                .withAlpha((_settings.wallpaperDim * 255).round()),
+            color:
+                palette.bgBase.withAlpha((_settings.wallpaperDim * 255).round()),
           ),
         ],
       );
     }
 
-    return Container(color: TellaTokens.surfaceBase);
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.bgBase,
+        gradient: RadialGradient(
+          center: const Alignment(0.0, -0.85),
+          radius: 1.15,
+          colors: [
+            palette.accentSoft.withAlpha(110),
+            palette.bgBase,
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildBottomNavBar(TellaAccent p) {
-    final bottomPad = MediaQuery.of(context).padding.bottom;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          padding: EdgeInsets.fromLTRB(4, 8, 4, bottomPad + 8),
-          decoration: BoxDecoration(
-            color: TellaTokens.surfaceBase.withAlpha(222),
-            border: const Border(
-              top: BorderSide(color: TellaTokens.hairline),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        12,
+        0,
+        12,
+        MediaQuery.of(context).padding.bottom + 14,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            height: 64,
+            decoration: BoxDecoration(
+              color: const Color(0xFF14111C).withAlpha(224),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: Colors.white.withAlpha(22)),
             ),
-          ),
-          child: Row(
-            children: [
-              _navItem(
-                0,
-                Icons.search_rounded,
-                Icons.search_rounded,
-                'Extract',
-                p,
-              ),
-              _navItem(
-                1,
-                Icons.library_books_outlined,
-                Icons.library_books_rounded,
-                'Library',
-                p,
-                count: _books.isNotEmpty ? _books.length : null,
-              ),
-              _navItem(
-                2,
-                Icons.bookmark_border_rounded,
-                Icons.bookmark_rounded,
-                'Saved',
-                p,
-                count: _moments.isNotEmpty ? _moments.length : null,
-              ),
-              _navItem(
-                3,
-                Icons.collections_outlined,
-                Icons.collections_rounded,
-                'Art',
-                p,
-                count: _artItems.isNotEmpty ? _artItems.length : null,
-              ),
-              _navItem(
-                4,
-                Icons.tune_outlined,
-                Icons.tune_rounded,
-                'Settings',
-                p,
-              ),
-            ],
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _navItem(0, Icons.manage_search_rounded, 'Extract', p),
+                _navItem(
+                  1,
+                  Icons.library_books_outlined,
+                  'Library',
+                  p,
+                  badge: _books.isNotEmpty ? _books.length : null,
+                ),
+                _navItem(
+                  2,
+                  Icons.bookmark_border_rounded,
+                  'Saved',
+                  p,
+                  badge: _moments.isNotEmpty ? _moments.length : null,
+                ),
+                _navItem(
+                  3,
+                  Icons.collections_outlined,
+                  'Art',
+                  p,
+                  badge: _artItems.isNotEmpty ? _artItems.length : null,
+                ),
+                _navItem(4, Icons.tune_rounded, 'Settings', p),
+              ],
+            ),
           ),
         ),
       ),
@@ -493,58 +498,63 @@ class _TellaAppState extends State<TellaApp> {
 
   Widget _navItem(
     int idx,
-    IconData inactiveIcon,
-    IconData activeIcon,
+    IconData icon,
     String label,
     TellaAccent p, {
-    int? count,
+    int? badge,
   }) {
     final active = _tabIndex == idx;
-    final color = active ? p.accent : TellaTokens.textMuted;
+    final color = active ? p.accent : const Color(0xFF9790A8);
 
     return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: InkWell(
         onTap: () {
           if (_tabIndex == idx) return;
           HapticFeedback.selectionClick();
           setState(() => _tabIndex = idx);
         },
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              active ? activeIcon : inactiveIcon,
-              size: 21,
-              color: color,
-            ),
-            const SizedBox(height: 3),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Stack(
+              clipBehavior: Clip.none,
               children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: active ? TellaTokens.textPrimary : color,
-                    fontSize: 10.5,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-                if (count != null) ...[
-                  const SizedBox(width: 3),
-                  Text(
-                    count > 99 ? '99+' : '$count',
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 9.5,
-                      color: active ? p.accent : TellaTokens.textMuted,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                Icon(icon, size: 21, color: color),
+                if (badge != null)
+                  Positioned(
+                    right: -11,
+                    top: -6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4.5,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.accent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        badge > 99 ? '99+' : '$badge',
+                        style: TextStyle(
+                          color: p.onAccent,
+                          fontSize: 9.0,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
-                ],
               ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 10.5,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              ),
             ),
           ],
         ),

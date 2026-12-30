@@ -75,14 +75,14 @@ class StorageService {
       accentId: prefs.getString(_kAccent) ?? 'tella',
       wallpaperPath: prefs.getString(_kWallpaper),
       wallpaperBlur: prefs.getDouble(_kBlur) ?? 14.0,
-      wallpaperDim: prefs.getDouble(_kDim) ?? 0.72,
+      wallpaperDim: prefs.getDouble(_kDim) ?? 0.68,
       contextParagraphs: prefs.getInt(_kCtx) ?? 1,
       satellaPreset: prefs.getString(_kPreset) ??
           'Satella, Witch of Envy, Shadow Garden, jealous witch',
-      readerSurface: prefs.getString(_kReaderSurface) ?? 'graphite',
-      readerFontSize: prefs.getDouble(_kReaderFontSize) ?? 17.5,
-      readerLineHeight: prefs.getDouble(_kReaderLineHeight) ?? 1.68,
-      readerHorizontalMargin: prefs.getDouble(_kReaderMargin) ?? 22.0,
+      readerSurface: prefs.getString(_kReaderSurface) ?? 'glass',
+      readerFontSize: prefs.getDouble(_kReaderFontSize) ?? 16.0,
+      readerLineHeight: prefs.getDouble(_kReaderLineHeight) ?? 1.62,
+      readerHorizontalMargin: prefs.getDouble(_kReaderMargin) ?? 20.0,
       readerUseSerif: prefs.getBool(_kReaderSerif) ?? true,
     );
   }

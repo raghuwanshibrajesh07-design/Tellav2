@@ -1,26 +1,26 @@
 import 'package:flutter/material.dart';
 
 class TellaTokens {
-  static const Color surfaceBase = Color(0xFF09090B);
-  static const Color surfaceElevated = Color(0xFF121215);
-  static const Color surfaceInteractive = Color(0xFF1A1A1F);
-  static const Color hairline = Color(0x12FFFFFF); // ~7% white
-  static const Color hairlineStrong = Color(0x21FFFFFF); // ~13% white
+  static const Color surfaceBase = Color(0xFF0C0A11);
+  static const Color surfaceElevated = Color(0xFF15121E);
+  static const Color surfaceInteractive = Color(0xFF1D1928);
+  static const Color hairline = Color(0x16FFFFFF);
+  static const Color hairlineStrong = Color(0x24FFFFFF);
 
-  static const Color textPrimary = Color(0xFFECECEF);
-  static const Color textSecondary = Color(0xFF90909B);
-  static const Color textMuted = Color(0xFF5C5C66);
+  static const Color textPrimary = Color(0xFFF3F0FA);
+  static const Color textSecondary = Color(0xFFA09BAE);
+  static const Color textMuted = Color(0xFF9790A8);
 
-  // Physical muted ink highlighters
+  // Physical muted ink highlighters (kept for Clip-to-Save)
   static const Color inkAmber = Color(0xFFE6C67C);
   static const Color inkRose = Color(0xFFD98A82);
   static const Color inkSlate = Color(0xFF8BB4DC);
 
-  static const Color danger = Color(0xFFD98A82);
+  static const Color danger = Color(0xFFEF8A97);
 
-  static const double rControl = 10.0;
-  static const double rCard = 14.0;
-  static const double rSheet = 20.0;
+  static const double rControl = 12.0;
+  static const double rCard = 18.0;
+  static const double rSheet = 24.0;
 
   static Color? highlightColorById(String? id) {
     switch (id) {
@@ -38,8 +38,8 @@ class TellaTokens {
 
 class TellaType {
   static TextStyle prose({
-    double size = 16.0,
-    double height = 1.65,
+    double size = 15.5,
+    double height = 1.62,
     Color color = TellaTokens.textPrimary,
     FontWeight weight = FontWeight.w400,
     bool italic = false,
@@ -57,8 +57,8 @@ class TellaType {
 
   static TextStyle mono({
     double size = 11.5,
-    Color color = TellaTokens.textMuted,
-    FontWeight weight = FontWeight.w500,
+    Color color = TellaTokens.textSecondary,
+    FontWeight weight = FontWeight.w600,
     double letterSpacing = 0.2,
   }) {
     return TextStyle(
@@ -72,15 +72,14 @@ class TellaType {
   }
 
   static TextStyle header({
-    double size = 24.0,
-    Color color = TellaTokens.textPrimary,
-    FontWeight weight = FontWeight.w600,
+    double size = 26.0,
+    Color color = const Color(0xFFF6F4FC),
+    FontWeight weight = FontWeight.w800,
   }) {
     return TextStyle(
       fontSize: size,
       color: color,
       fontWeight: weight,
-      letterSpacing: -0.3,
       height: 1.15,
     );
   }
@@ -113,74 +112,86 @@ class TellaAccent {
 class TellaThemes {
   static const TellaAccent tella = TellaAccent(
     id: 'tella',
-    name: 'Lavender',
-    subtitle: 'Silver-lavender on OLED',
-    accent: Color(0xFFC8B8DB),
-    accentStrong: Color(0xFFB39EC9),
-    accentSoft: Color(0xFF211E26),
-    onAccent: Color(0xFF141118),
-    bgBase: TellaTokens.surfaceBase,
-    cardBase: TellaTokens.surfaceElevated,
+    name: 'Tella',
+    subtitle: 'Shadow Amethyst & Silver',
+    accent: Color(0xFFC4A7FF),
+    accentStrong: Color(0xFFA78BFA),
+    accentSoft: Color(0xFF281C3E),
+    onAccent: Color(0xFF150E22),
+    bgBase: Color(0xFF0C0A11),
+    cardBase: Color(0xFF15121E),
   );
 
-  static const TellaAccent ivory = TellaAccent(
-    id: 'ivory',
-    name: 'Ivory',
-    subtitle: 'Warm paper ink',
-    accent: Color(0xFFE5D9C3),
-    accentStrong: Color(0xFFD0C0A4),
-    accentSoft: Color(0xFF23201B),
-    onAccent: Color(0xFF161410),
-    bgBase: TellaTokens.surfaceBase,
-    cardBase: TellaTokens.surfaceElevated,
+  static const TellaAccent amber = TellaAccent(
+    id: 'amber',
+    name: 'Amber Rose',
+    subtitle: 'Warm Gold & Charcoal',
+    accent: Color(0xFFE6C07B),
+    accentStrong: Color(0xFFD4A359),
+    accentSoft: Color(0xFF332717),
+    onAccent: Color(0xFF1C140A),
+    bgBase: Color(0xFF0E0C0A),
+    cardBase: Color(0xFF191612),
   );
 
-  static const TellaAccent slate = TellaAccent(
-    id: 'slate',
-    name: 'Slate',
-    subtitle: 'Cool mineral blue',
-    accent: Color(0xFF9EB5CC),
-    accentStrong: Color(0xFF83A0BE),
-    accentSoft: Color(0xFF191E24),
-    onAccent: Color(0xFF0E1318),
-    bgBase: TellaTokens.surfaceBase,
-    cardBase: TellaTokens.surfaceElevated,
+  static const TellaAccent silver = TellaAccent(
+    id: 'silver',
+    name: 'Silver Mist',
+    subtitle: 'Monochrome Slate',
+    accent: Color(0xFFD9DEF0),
+    accentStrong: Color(0xFFB4BED8),
+    accentSoft: Color(0xFF232735),
+    onAccent: Color(0xFF11131B),
+    bgBase: Color(0xFF0A0B0F),
+    cardBase: Color(0xFF14161D),
   );
 
-  static const TellaAccent rose = TellaAccent(
-    id: 'rose',
-    name: 'Rose',
-    subtitle: 'Muted dusty rose',
-    accent: Color(0xFFD9A3A8),
-    accentStrong: Color(0xFFC7898F),
-    accentSoft: Color(0xFF241B1C),
-    onAccent: Color(0xFF181011),
-    bgBase: TellaTokens.surfaceBase,
-    cardBase: TellaTokens.surfaceElevated,
+  static const TellaAccent crimson = TellaAccent(
+    id: 'crimson',
+    name: 'Crimson Veil',
+    subtitle: 'Muted Wine & Ash',
+    accent: Color(0xFFF09AA8),
+    accentStrong: Color(0xFFE06C7F),
+    accentSoft: Color(0xFF341820),
+    onAccent: Color(0xFF1F0C11),
+    bgBase: Color(0xFF0F0A0C),
+    cardBase: Color(0xFF1A1215),
+  );
+
+  static const TellaAccent moonlit = TellaAccent(
+    id: 'moonlit',
+    name: 'Moonlit',
+    subtitle: 'Cool Night Blue',
+    accent: Color(0xFF9BC5FE),
+    accentStrong: Color(0xFF60A5FA),
+    accentSoft: Color(0xFF17253B),
+    onAccent: Color(0xFF0B1424),
+    bgBase: Color(0xFF090C12),
+    cardBase: Color(0xFF121722),
   );
 
   static const List<TellaAccent> all = [
     tella,
-    ivory,
-    slate,
-    rose,
+    amber,
+    silver,
+    crimson,
+    moonlit,
   ];
 
   static TellaAccent byId(String id) {
+    // Map v4.0 accent aliases smoothly back to v3.1.1 palettes
     switch (id) {
       case 'ivory':
-      case 'amber':
-        return ivory;
+        return amber;
       case 'slate':
-      case 'silver':
-      case 'moonlit':
-        return slate;
+        return moonlit;
       case 'rose':
-      case 'crimson':
-        return rose;
-      default:
-        return tella;
+        return crimson;
     }
+    for (final a in all) {
+      if (a.id == id) return a;
+    }
+    return tella;
   }
 
   static ThemeData buildTheme(TellaAccent palette) {
@@ -188,78 +199,48 @@ class TellaThemes {
       brightness: Brightness.dark,
       useMaterial3: true,
       scaffoldBackgroundColor: Colors.transparent,
-      splashFactory: NoSplash.splashFactory,
-      highlightColor: Colors.white.withAlpha(10),
       colorScheme: ColorScheme.dark(
         primary: palette.accent,
         onPrimary: palette.onAccent,
         secondary: palette.accentStrong,
-        surface: TellaTokens.surfaceElevated,
-        onSurface: TellaTokens.textPrimary,
-      ),
-      dividerTheme: const DividerThemeData(
-        color: TellaTokens.hairline,
-        thickness: 1,
-        space: 1,
+        surface: palette.cardBase,
+        onSurface: const Color(0xFFF2EFF8),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: TellaTokens.surfaceInteractive,
+        backgroundColor: const Color(0xFF1D1928),
         contentTextStyle: const TextStyle(
-          color: TellaTokens.textPrimary,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
+          color: Color(0xFFF2EFF8),
+          fontSize: 13.5,
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(TellaTokens.rControl),
-          side: const BorderSide(color: TellaTokens.hairlineStrong),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         behavior: SnackBarBehavior.floating,
-        elevation: 0,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: TellaTokens.surfaceElevated,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(TellaTokens.rCard),
-          side: const BorderSide(color: TellaTokens.hairlineStrong),
-        ),
+        backgroundColor: const Color(0xFF171420),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: TellaTokens.surfaceElevated,
-        elevation: 0,
+        backgroundColor: Color(0xFF161320),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(TellaTokens.rSheet),
-          ),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: TellaTokens.textSecondary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(TellaTokens.rControl),
-          ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: TellaTokens.surfaceInteractive,
-        hintStyle: const TextStyle(
-          color: TellaTokens.textMuted,
-          fontSize: 13.5,
-        ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        fillColor: Colors.white.withAlpha(12),
+        hintStyle: TextStyle(color: Colors.white.withAlpha(90), fontSize: 13.5),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(TellaTokens.rControl),
-          borderSide: const BorderSide(color: TellaTokens.hairline),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Colors.white.withAlpha(20)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(TellaTokens.rControl),
-          borderSide: const BorderSide(color: TellaTokens.hairline),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Colors.white.withAlpha(20)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(TellaTokens.rControl),
-          borderSide: BorderSide(color: palette.accent.withAlpha(180)),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: palette.accent),
         ),
       ),
     );

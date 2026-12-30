@@ -205,19 +205,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            padding: const EdgeInsets.fromLTRB(20, 14, 18, 12),
             child: Row(
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Library', style: TellaType.header(size: 24)),
+                    Text(
+                      'Library',
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: p.accent,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     Text(
-                      '${widget.books.length} vol · $totalChapters ch',
-                      style: TellaType.mono(
-                        size: 11.5,
-                        color: TellaTokens.textMuted,
+                      '${widget.books.length} volumes • $totalChapters chapters',
+                      style: TextStyle(
+                        color: Colors.white.withAlpha(145),
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -226,46 +233,37 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 FilledButton.icon(
                   onPressed: _importing ? null : _importBooks,
                   style: FilledButton.styleFrom(
-                    backgroundColor: TellaTokens.surfaceInteractive,
-                    foregroundColor: TellaTokens.textPrimary,
-                    elevation: 0,
-                    side: const BorderSide(color: TellaTokens.hairlineStrong),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
+                    backgroundColor: p.accent,
+                    foregroundColor: p.onAccent,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(TellaTokens.rControl),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   icon: _importing
                       ? SizedBox(
-                          width: 14,
-                          height: 14,
+                          width: 15,
+                          height: 15,
                           child: CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            color: p.accent,
+                            strokeWidth: 2,
+                            color: p.onAccent,
                           ),
                         )
-                      : Icon(Icons.add_rounded, size: 17, color: p.accent),
+                      : const Icon(Icons.add_rounded, size: 18),
                   label: Text(
-                    _importing ? 'Indexing' : 'Import',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    _importing ? 'Indexing...' : 'Import',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
             ),
           ),
 
-          // Continue Reading Resume Strip
+          // Continue Reading Glass Card (v4.0 feature styled in v3.1.1 dark-glass)
           if (recent != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: InkWell(
-                borderRadius: BorderRadius.circular(TellaTokens.rCard),
+                borderRadius: BorderRadius.circular(18),
                 onTap: () {
                   HapticFeedback.selectionClick();
                   final book = _bookForProgress(recent) ??
@@ -281,36 +279,48 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   widget.onOpenBook(book, recent);
                 },
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                  padding: const EdgeInsets.fromLTRB(16, 13, 16, 12),
                   decoration: BoxDecoration(
-                    color: TellaTokens.surfaceElevated,
-                    borderRadius: BorderRadius.circular(TellaTokens.rCard),
-                    border: Border.all(color: TellaTokens.hairlineStrong),
+                    color: p.cardBase.withAlpha(205),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.accent.withAlpha(85)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          Text(
-                            'CONTINUE READING',
-                            style: TellaType.mono(
-                              size: 10,
-                              color: p.accent,
-                              letterSpacing: 0.9,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.accentSoft.withAlpha(220),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: p.accent.withAlpha(65)),
+                            ),
+                            child: Text(
+                              'CONTINUE READING',
+                              style: TextStyle(
+                                color: p.accent,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                              ),
                             ),
                           ),
                           const Spacer(),
                           Text(
-                            'CH ${recent.chapterIndex + 1}/${recent.totalChapters > 0 ? recent.totalChapters : "?"} · ${(recent.progressRatio * 100).round()}%',
+                            'CH ${recent.chapterIndex + 1}/${recent.totalChapters > 0 ? recent.totalChapters : "?"} • ${(recent.progressRatio * 100).round()}%',
                             style: TellaType.mono(
-                              size: 10.5,
-                              color: TellaTokens.textMuted,
+                              size: 11,
+                              color: Colors.white.withAlpha(165),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(
@@ -320,29 +330,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                   : recent.bookTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TellaType.prose(
-                                size: 14.5,
-                                height: 1.25,
-                                color: TellaTokens.textPrimary,
-                                weight: FontWeight.w600,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                color: Color(0xFFF6F4FC),
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Icon(
                             Icons.arrow_forward_rounded,
-                            size: 16,
+                            size: 18,
                             color: p.accent,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 9),
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(3),
                         child: LinearProgressIndicator(
                           value: recent.progressRatio.clamp(0.0, 1.0),
-                          minHeight: 2,
-                          backgroundColor: Colors.white.withAlpha(18),
+                          minHeight: 3,
+                          backgroundColor: Colors.white.withAlpha(22),
                           valueColor: AlwaysStoppedAnimation<Color>(p.accent),
                         ),
                       ),
@@ -360,27 +369,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.library_books_outlined,
-                            size: 32,
-                            color: TellaTokens.textMuted,
+                            size: 42,
+                            color: p.accent.withAlpha(185),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 14),
                           const Text(
-                            'No volumes in library',
+                            'No novels loaded yet',
                             style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w600,
-                              color: TellaTokens.textPrimary,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFF6F4FC),
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Import EPUB, TXT, or HTML files to index and search.',
+                          const SizedBox(height: 8),
+                          Text(
+                            'Tap Import to load .epub, .txt, or .html files. You can pick multiple volumes at once and rename tags like V7 or Arc 2.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: TellaTokens.textSecondary,
-                              fontSize: 13,
+                              color: Colors.white.withAlpha(140),
+                              fontSize: 13.5,
                               height: 1.45,
                             ),
                           ),
@@ -388,24 +397,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ),
                     ),
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 104),
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 115),
                     itemCount: widget.books.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (ctx, idx) {
                       final book = widget.books[idx];
                       final bookProg = widget.readingProgress[book.id] ??
                           widget.readingProgress[book.filePath];
                       return Container(
-                        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
                         decoration: BoxDecoration(
-                          color: TellaTokens.surfaceElevated,
-                          borderRadius:
-                              BorderRadius.circular(TellaTokens.rCard),
+                          color: p.cardBase.withAlpha(205),
+                          borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: book.enabled
-                                ? TellaTokens.hairline
-                                : Colors.white.withAlpha(8),
+                                ? Colors.white.withAlpha(22)
+                                : Colors.white.withAlpha(10),
                           ),
                         ),
                         child: Row(
@@ -427,18 +435,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: book.enabled
-                                            ? TellaTokens.textPrimary
-                                            : TellaTokens.textMuted,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
+                                            ? const Color(0xFFF3F0FA)
+                                            : Colors.white.withAlpha(110),
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                     const SizedBox(height: 3),
                                     Text(
-                                      '${book.format} · ${book.chapterCount} ch · ${_formatSize(book.sizeBytes)}',
-                                      style: TellaType.mono(
-                                        size: 11,
-                                        color: TellaTokens.textMuted,
+                                      '${book.format} • ${book.chapterCount} ch • ${_formatSize(book.sizeBytes)}',
+                                      style: TextStyle(
+                                        color: Colors.white.withAlpha(125),
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ],
@@ -447,29 +455,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             ),
                             GlassIconBtn(
                               tooltip: 'Read volume',
-                              icon: Icons.menu_book_outlined,
+                              icon: Icons.menu_book_rounded,
                               iconColor: p.accent,
+                              bgColor: p.accentSoft.withAlpha(190),
                               onTap: () {
                                 HapticFeedback.selectionClick();
                                 widget.onOpenBook(book, bookProg);
                               },
                             ),
+                            const SizedBox(width: 4),
                             Switch(
                               value: book.enabled,
                               activeTrackColor: p.accentSoft,
                               thumbColor: WidgetStateProperty.resolveWith(
                                 (states) => states.contains(WidgetState.selected)
                                     ? p.accent
-                                    : TellaTokens.textMuted,
+                                    : const Color(0xFF9790A8),
                               ),
                               onChanged: (v) =>
                                   widget.onUpdateBook(book.copyWith(enabled: v)),
                             ),
-                            GlassIconBtn(
-                              tooltip: 'Remove',
-                              icon: Icons.close_rounded,
-                              iconColor: TellaTokens.textMuted,
-                              onTap: () => widget.onDeleteBook(book.id),
+                            IconButton(
+                              tooltip: 'Remove book',
+                              onPressed: () => widget.onDeleteBook(book.id),
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 20,
+                                color: Colors.white.withAlpha(125),
+                              ),
                             ),
                           ],
                         ),

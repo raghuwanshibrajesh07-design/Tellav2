@@ -10,7 +10,6 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../models/app_models.dart';
 import '../services/storage_service.dart';
 import '../theme/tella_theme.dart';
-import '../widgets/scene_widgets.dart';
 
 class ArtScreen extends StatefulWidget {
   final TellaAccent palette;
@@ -197,11 +196,9 @@ class _ArtScreenState extends State<ArtScreen> {
   Future<void> _showAlbumOptions(ArtAlbum album) async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: TellaTokens.surfaceElevated,
+      backgroundColor: const Color(0xFF161320),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(TellaTokens.rSheet),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(
@@ -381,23 +378,24 @@ class _ArtScreenState extends State<ArtScreen> {
         onTap();
       },
       onLongPress: onLongPress,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? p.accentSoft : TellaTokens.surfaceInteractive,
-          borderRadius: BorderRadius.circular(TellaTokens.rControl),
+          color:
+              selected ? p.accentSoft.withAlpha(235) : p.cardBase.withAlpha(185),
+          borderRadius: BorderRadius.circular(11),
           border: Border.all(
-            color: selected
-                ? p.accent.withAlpha(135)
-                : TellaTokens.hairline,
+            color:
+                selected ? p.accent.withAlpha(155) : Colors.white.withAlpha(22),
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? p.accent : TellaTokens.textSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
+            color: selected ? p.accent : const Color(0xFFD5D0E2),
+            fontSize: 12.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),
@@ -412,26 +410,28 @@ class _ArtScreenState extends State<ArtScreen> {
       onTap: () => _openViewer(list, index),
       child: Hero(
         tag: 'art_${item.id}',
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            color: TellaTokens.surfaceElevated,
-            child: Image.file(
-              file,
-              fit: BoxFit.fitWidth,
-              cacheWidth: 540,
-              filterQuality: FilterQuality.medium,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => AspectRatio(
-                aspectRatio: 0.8,
-                child: Container(
-                  color: TellaTokens.surfaceElevated,
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.broken_image_outlined,
-                    size: 22,
-                    color: TellaTokens.textMuted,
-                  ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: widget.palette.cardBase.withAlpha(205),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withAlpha(22)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Image.file(
+            file,
+            fit: BoxFit.fitWidth,
+            cacheWidth: 540,
+            filterQuality: FilterQuality.medium,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) => AspectRatio(
+              aspectRatio: 0.8,
+              child: Container(
+                color: widget.palette.cardBase.withAlpha(205),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.broken_image_outlined,
+                  size: 24,
+                  color: Color(0xFFA09BAE),
                 ),
               ),
             ),
@@ -449,216 +449,280 @@ class _ArtScreenState extends State<ArtScreen> {
 
     return SafeArea(
       bottom: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          // Editorial Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        activeAlbum?.name ?? 'Art',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TellaType.header(size: 24),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${list.length} items · ${widget.albums.length} albums',
-                        style: TellaType.mono(
-                          size: 11.5,
-                          color: TellaTokens.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                GlassIconBtn(
-                  tooltip: _columns == 2 ? '3 columns' : '2 columns',
-                  icon: _columns == 2
-                      ? Icons.grid_view_rounded
-                      : Icons.view_column_outlined,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _columns = _columns == 2 ? 3 : 2);
-                  },
-                ),
-                const SizedBox(width: 2),
-                GlassIconBtn(
-                  tooltip: 'Search',
-                  icon: _showSearch ? Icons.close_rounded : Icons.search_rounded,
-                  onTap: () => setState(() {
-                    _showSearch = !_showSearch;
-                    if (!_showSearch) _searchQuery = '';
-                  }),
-                ),
-                const SizedBox(width: 2),
-                GlassIconBtn(
-                  tooltip: 'Import images',
-                  icon: _importing
-                      ? Icons.hourglass_top_rounded
-                      : Icons.add_photo_alternate_outlined,
-                  iconColor: p.accent,
-                  onTap: _importing ? () {} : _importArtworks,
-                ),
-                if (activeAlbum != null)
-                  GlassIconBtn(
-                    tooltip: 'Album options',
-                    icon: Icons.more_horiz_rounded,
-                    onTap: () => _showAlbumOptions(activeAlbum),
-                  ),
-              ],
-            ),
-          ),
-
-          if (_showSearch)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                autofocus: true,
-                onChanged: (v) => setState(() => _searchQuery = v),
-                style: const TextStyle(
-                  color: TellaTokens.textPrimary,
-                  fontSize: 13.5,
-                ),
-                decoration: const InputDecoration(
-                  hintText: 'Filter title, artist, or note',
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    size: 17,
-                    color: TellaTokens.textMuted,
-                  ),
-                  isDense: true,
-                ),
-              ),
-            ),
-
-          // Album Filter Bar
-          SizedBox(
-            height: 32,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                _albumChip(
-                  label: 'All (${widget.items.length})',
-                  selected: _selectedAlbumId == null,
-                  onTap: () => setState(() => _selectedAlbumId = null),
-                ),
-                const SizedBox(width: 6),
-                ...widget.albums.map((album) {
-                  final count = _countForAlbum(album.id);
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: _albumChip(
-                      label: '${album.name} ($count)',
-                      selected: _selectedAlbumId == album.id,
-                      onTap: () => setState(() => _selectedAlbumId = album.id),
-                      onLongPress: () => _showAlbumOptions(album),
-                    ),
-                  );
-                }),
-                GestureDetector(
-                  onTap: _showCreateAlbumDialog,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(TellaTokens.rControl),
-                      border: Border.all(color: TellaTokens.hairlineStrong),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add_rounded, size: 14, color: p.accent),
-                        const SizedBox(width: 3),
-                        Text(
-                          'Album',
-                          style: TextStyle(
-                            color: p.accent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // True Uncropped Masonry Grid
-          Expanded(
-            child: list.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 36),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // v3.1.1 Dark-Glass Header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 14, 6),
+                child: Row(
+                  children: [
+                    Expanded(
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
-                            Icons.collections_outlined,
-                            size: 32,
-                            color: TellaTokens.textMuted,
-                          ),
-                          const SizedBox(height: 12),
                           Text(
-                            activeAlbum == null
-                                ? 'No artwork saved'
-                                : 'Empty album',
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w600,
-                              color: TellaTokens.textPrimary,
+                            activeAlbum?.name ?? 'Art',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              color: p.accent,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Imported images are copied losslessly into app storage.',
-                            textAlign: TextAlign.center,
+                          const SizedBox(height: 2),
+                          Text(
+                            '${list.length} ${list.length == 1 ? "artwork" : "artworks"} • ${widget.albums.length} ${widget.albums.length == 1 ? "album" : "albums"}',
                             style: TextStyle(
-                              color: TellaTokens.textSecondary,
+                              color: Colors.white.withAlpha(145),
                               fontSize: 13,
                             ),
-                          ),
-                          const SizedBox(height: 16),
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: p.accent,
-                              side: BorderSide(color: p.accent.withAlpha(110)),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  TellaTokens.rControl,
-                                ),
-                              ),
-                            ),
-                            onPressed: _importing ? null : _importArtworks,
-                            child: Text(_importing ? 'Saving...' : 'Import images'),
                           ),
                         ],
                       ),
                     ),
-                  )
-                : MasonryGridView.count(
-                    crossAxisCount: _columns,
-                    mainAxisSpacing: 6,
-                    crossAxisSpacing: 6,
-                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 104),
-                    itemCount: list.length,
-                    itemBuilder: (ctx, idx) => _buildMasonryTile(list, idx),
+                    IconButton(
+                      tooltip: _columns == 2 ? '3 columns' : '2 columns',
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _columns = _columns == 2 ? 3 : 2);
+                      },
+                      icon: Icon(
+                        _columns == 2
+                            ? Icons.grid_view_rounded
+                            : Icons.view_column_outlined,
+                        color: p.accent,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Search artwork',
+                      onPressed: () => setState(() {
+                        _showSearch = !_showSearch;
+                        if (!_showSearch) _searchQuery = '';
+                      }),
+                      icon: Icon(
+                        _showSearch ? Icons.close_rounded : Icons.search_rounded,
+                        color: p.accent,
+                      ),
+                    ),
+                    if (activeAlbum != null)
+                      IconButton(
+                        tooltip: 'Album options',
+                        onPressed: () => _showAlbumOptions(activeAlbum),
+                        icon: Icon(Icons.more_horiz_rounded, color: p.accent),
+                      ),
+                  ],
+                ),
+              ),
+
+              if (_showSearch)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: TextField(
+                    autofocus: true,
+                    onChanged: (v) => setState(() => _searchQuery = v),
+                    style: const TextStyle(
+                      color: Color(0xFFF3F0FA),
+                      fontSize: 14,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Filter by title, artist, or note...',
+                      hintStyle: TextStyle(color: Colors.white.withAlpha(90)),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        size: 18,
+                        color: Colors.white.withAlpha(110),
+                      ),
+                      filled: true,
+                      fillColor: p.cardBase.withAlpha(200),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: Colors.white.withAlpha(24)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: Colors.white.withAlpha(24)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: p.accent.withAlpha(160)),
+                      ),
+                    ),
                   ),
+                ),
+
+              // Horizontal Glass Album Pill Bar
+              SizedBox(
+                height: 36,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    _albumChip(
+                      label: 'All (${widget.items.length})',
+                      selected: _selectedAlbumId == null,
+                      onTap: () => setState(() => _selectedAlbumId = null),
+                    ),
+                    const SizedBox(width: 8),
+                    ...widget.albums.map((album) {
+                      final count = _countForAlbum(album.id);
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _albumChip(
+                          label: '${album.name} ($count)',
+                          selected: _selectedAlbumId == album.id,
+                          onTap: () =>
+                              setState(() => _selectedAlbumId = album.id),
+                          onLongPress: () => _showAlbumOptions(album),
+                        ),
+                      );
+                    }),
+                    GestureDetector(
+                      onTap: _showCreateAlbumDialog,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(10),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(color: p.accent.withAlpha(85)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_rounded, size: 15, color: p.accent),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Album',
+                              style: TextStyle(
+                                color: p.accent,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // True Uncropped Masonry Grid
+              Expanded(
+                child: list.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 36),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.collections_outlined,
+                                size: 42,
+                                color: p.accent.withAlpha(185),
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                activeAlbum == null
+                                    ? 'No artwork saved yet'
+                                    : 'No artwork in "${activeAlbum.name}"',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFF6F4FC),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Import illustrations and wallpapers losslessly into persistent app storage so they stay safe even if removed from your gallery.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white.withAlpha(145),
+                                  fontSize: 13.5,
+                                  height: 1.45,
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: p.accent,
+                                  foregroundColor: p.onAccent,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                onPressed: _importing ? null : _importArtworks,
+                                icon: const Icon(
+                                  Icons.add_photo_alternate_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  _importing ? 'Saving...' : 'Import Images',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : MasonryGridView.count(
+                        crossAxisCount: _columns,
+                        mainAxisSpacing: 6,
+                        crossAxisSpacing: 6,
+                        padding: const EdgeInsets.fromLTRB(10, 2, 10, 130),
+                        itemCount: list.length,
+                        itemBuilder: (ctx, idx) => _buildMasonryTile(list, idx),
+                      ),
+              ),
+            ],
           ),
+
+          // Import FAB positioned cleanly above the floating pill nav bar
+          if (list.isNotEmpty)
+            Positioned(
+              right: 18,
+              bottom: 98,
+              child: FloatingActionButton.extended(
+                heroTag: 'tella_import_art',
+                backgroundColor: p.accent,
+                foregroundColor: p.onAccent,
+                elevation: 4,
+                onPressed: _importing ? null : _importArtworks,
+                icon: _importing
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: p.onAccent,
+                        ),
+                      )
+                    : const Icon(Icons.add_photo_alternate_outlined, size: 20),
+                label: Text(
+                  _importing ? 'Importing...' : 'Import Art',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -795,155 +859,203 @@ class _ArtVaultViewerState extends State<_ArtVaultViewer> {
 
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: TellaTokens.surfaceElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(TellaTokens.rSheet),
-        ),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            14,
-            20,
-            MediaQuery.of(ctx).padding.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 34,
-                  height: 3.5,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withAlpha(42),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF161320).withAlpha(232),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withAlpha(26)),
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                item.title,
-                style: TellaType.header(size: 17),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                14,
+                20,
+                MediaQuery.of(ctx).padding.bottom + 20,
               ),
-              const SizedBox(height: 6),
-              Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (meta.width > 0 && meta.height > 0) ...[
-                    Text(
-                      '${meta.width} × ${meta.height}',
-                      style: TellaType.mono(
-                        size: 11.5,
-                        color: p.accent,
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withAlpha(50),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                  ],
-                  if (meta.bytes > 0) ...[
-                    Text(
-                      _formatBytes(meta.bytes),
-                      style: TellaType.mono(
-                        size: 11.5,
-                        color: TellaTokens.textMuted,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                  ],
+                  ),
+                  const SizedBox(height: 16),
                   Text(
-                    _albumNameById(item.albumId),
-                    style: TellaType.mono(
-                      size: 11.5,
-                      color: TellaTokens.textSecondary,
+                    item.title,
+                    style: const TextStyle(
+                      color: Color(0xFFF6F4FC),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (meta.width > 0 && meta.height > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.accentSoft.withAlpha(220),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: p.accent.withAlpha(70)),
+                          ),
+                          child: Text(
+                            '${meta.width} × ${meta.height}',
+                            style: TellaType.mono(size: 11, color: p.accent),
+                          ),
+                        ),
+                      if (meta.bytes > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withAlpha(14),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: Colors.white.withAlpha(22),
+                            ),
+                          ),
+                          child: Text(
+                            _formatBytes(meta.bytes),
+                            style: TellaType.mono(
+                              size: 11,
+                              color: const Color(0xFFD5D0E2),
+                            ),
+                          ),
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(14),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Colors.white.withAlpha(22),
+                          ),
+                        ),
+                        child: Text(
+                          _albumNameById(item.albumId),
+                          style: TellaType.mono(
+                            size: 11,
+                            color: const Color(0xFFD5D0E2),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (item.artist.trim().isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      'ARTIST',
+                      style: TextStyle(
+                        color: Colors.white.withAlpha(120),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.artist.trim(),
+                      style: const TextStyle(
+                        color: Color(0xFFF3F0FA),
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ],
+                  if (item.note.trim().isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'NOTE',
+                      style: TextStyle(
+                        color: Colors.white.withAlpha(120),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.note.trim(),
+                      style: const TextStyle(
+                        color: Color(0xFFD5D0E2),
+                        fontSize: 13.5,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Divider(height: 1, color: Colors.white.withAlpha(22)),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      _sheetAction(
+                        icon: Icons.edit_outlined,
+                        label: 'Edit',
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _showEditSheet(item);
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _sheetAction(
+                        icon: Icons.wallpaper_rounded,
+                        label: isWp ? 'Active' : 'Wallpaper',
+                        highlighted: isWp,
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _setAsWallpaper(item);
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _sheetAction(
+                        icon: Icons.download_rounded,
+                        label: 'Save',
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _exportImage(item);
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _sheetAction(
+                        icon: Icons.delete_outline_rounded,
+                        label: 'Delete',
+                        color: TellaTokens.danger,
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _deleteCurrent(item);
+                        },
+                      ),
+                    ],
+                  ),
                 ],
               ),
-              if (item.artist.trim().isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'ARTIST',
-                  style: TellaType.mono(
-                    size: 10,
-                    color: TellaTokens.textMuted,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.artist.trim(),
-                  style: const TextStyle(
-                    color: TellaTokens.textPrimary,
-                    fontSize: 13.5,
-                  ),
-                ),
-              ],
-              if (item.note.trim().isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'NOTE',
-                  style: TellaType.mono(
-                    size: 10,
-                    color: TellaTokens.textMuted,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.note.trim(),
-                  style: const TextStyle(
-                    color: TellaTokens.textSecondary,
-                    fontSize: 13.5,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  _sheetAction(
-                    icon: Icons.edit_outlined,
-                    label: 'Edit',
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _showEditSheet(item);
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  _sheetAction(
-                    icon: Icons.wallpaper_rounded,
-                    label: isWp ? 'Active' : 'Wallpaper',
-                    highlighted: isWp,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _setAsWallpaper(item);
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  _sheetAction(
-                    icon: Icons.download_rounded,
-                    label: 'Save',
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _exportImage(item);
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  _sheetAction(
-                    icon: Icons.delete_outline_rounded,
-                    label: 'Delete',
-                    color: TellaTokens.danger,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _deleteCurrent(item);
-                    },
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -958,33 +1070,35 @@ class _ArtVaultViewerState extends State<_ArtVaultViewer> {
     bool highlighted = false,
   }) {
     final p = widget.palette;
-    final fg = color ?? (highlighted ? p.accent : TellaTokens.textPrimary);
+    final fg = color ?? (highlighted ? p.accent : const Color(0xFFF3F0FA));
     return Expanded(
       child: InkWell(
-        borderRadius: BorderRadius.circular(TellaTokens.rControl),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 11),
           decoration: BoxDecoration(
-            color: highlighted ? p.accentSoft : TellaTokens.surfaceInteractive,
-            borderRadius: BorderRadius.circular(TellaTokens.rControl),
+            color: highlighted
+                ? p.accentSoft.withAlpha(235)
+                : Colors.white.withAlpha(12),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: highlighted
-                  ? p.accent.withAlpha(110)
-                  : TellaTokens.hairline,
+                  ? p.accent.withAlpha(140)
+                  : Colors.white.withAlpha(22),
             ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: fg),
+              Icon(icon, size: 19, color: fg),
               const SizedBox(height: 4),
               Text(
                 label,
                 style: TextStyle(
                   color: fg,
                   fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -1003,15 +1117,14 @@ class _ArtVaultViewerState extends State<_ArtVaultViewer> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: TellaTokens.surfaceElevated,
+      backgroundColor: const Color(0xFF161320),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(TellaTokens.rSheet),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final p = widget.palette;
             return Padding(
               padding: EdgeInsets.only(
                 left: 20,
@@ -1024,7 +1137,25 @@ class _ArtVaultViewerState extends State<_ArtVaultViewer> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Edit Artwork', style: TellaType.header(size: 16)),
+                    Center(
+                      child: Container(
+                        width: 38,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(50),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Edit Artwork',
+                      style: TextStyle(
+                        color: p.accent,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                     const SizedBox(height: 14),
                     if (widget.albums.isNotEmpty) ...[
                       Wrap(
@@ -1035,18 +1166,20 @@ class _ArtVaultViewerState extends State<_ArtVaultViewer> {
                           return ChoiceChip(
                             label: Text(a.name),
                             selected: selected,
-                            selectedColor: widget.palette.accentSoft,
-                            backgroundColor: TellaTokens.surfaceInteractive,
+                            selectedColor: p.accentSoft.withAlpha(240),
+                            backgroundColor: Colors.white.withAlpha(10),
                             labelStyle: TextStyle(
                               color: selected
-                                  ? widget.palette.accent
-                                  : TellaTokens.textSecondary,
+                                  ? p.accent
+                                  : const Color(0xFFD5D0E2),
                               fontSize: 12.5,
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w500,
                             ),
                             side: BorderSide(
                               color: selected
-                                  ? widget.palette.accent.withAlpha(130)
-                                  : TellaTokens.hairline,
+                                  ? p.accent.withAlpha(160)
+                                  : Colors.white.withAlpha(22),
                             ),
                             onSelected: (_) =>
                                 setSheetState(() => pickedAlbumId = a.id),
@@ -1057,13 +1190,13 @@ class _ArtVaultViewerState extends State<_ArtVaultViewer> {
                     ],
                     TextField(
                       controller: titleCtrl,
-                      style: const TextStyle(color: TellaTokens.textPrimary),
+                      style: const TextStyle(color: Color(0xFFF3F0FA)),
                       decoration: const InputDecoration(hintText: 'Title'),
                     ),
                     const SizedBox(height: 10),
                     TextField(
                       controller: artistCtrl,
-                      style: const TextStyle(color: TellaTokens.textPrimary),
+                      style: const TextStyle(color: Color(0xFFF3F0FA)),
                       decoration:
                           const InputDecoration(hintText: 'Artist credit'),
                     ),
@@ -1072,21 +1205,19 @@ class _ArtVaultViewerState extends State<_ArtVaultViewer> {
                       controller: noteCtrl,
                       maxLines: 3,
                       minLines: 2,
-                      style: const TextStyle(color: TellaTokens.textPrimary),
+                      style: const TextStyle(color: Color(0xFFF3F0FA)),
                       decoration: const InputDecoration(hintText: 'Note'),
                     ),
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
-                      height: 44,
+                      height: 46,
                       child: FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: widget.palette.accent,
-                          foregroundColor: widget.palette.onAccent,
+                          backgroundColor: p.accent,
+                          foregroundColor: p.onAccent,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              TellaTokens.rControl,
-                            ),
+                            borderRadius: BorderRadius.circular(13),
                           ),
                         ),
                         onPressed: () async {
@@ -1109,7 +1240,7 @@ class _ArtVaultViewerState extends State<_ArtVaultViewer> {
                         },
                         child: const Text(
                           'Save',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),

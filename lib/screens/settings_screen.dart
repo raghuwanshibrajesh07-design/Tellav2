@@ -251,23 +251,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _section({required String title, required Widget child}) {
+    final p = widget.palette;
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: TellaTokens.surfaceElevated,
-        borderRadius: BorderRadius.circular(TellaTokens.rCard),
-        border: Border.all(color: TellaTokens.hairline),
+        color: p.cardBase.withAlpha(205),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withAlpha(22)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title.toUpperCase(),
-            style: TellaType.mono(
-              size: 10.5,
-              color: TellaTokens.textMuted,
-              letterSpacing: 0.9,
+            style: TextStyle(
+              color: Colors.white.withAlpha(135),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.1,
             ),
           ),
           const SizedBox(height: 12),
@@ -285,32 +287,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 108),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 115),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(2, 0, 2, 16),
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Settings', style: TellaType.header(size: 24)),
+                Text(
+                  'Settings',
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: p.accent,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Text(
-                  'Tella 4.0.0',
-                  style: TellaType.mono(
-                    size: 11.5,
-                    color: TellaTokens.textMuted,
+                  'Tella v4.0.1 • Rust Native Core',
+                  style: TextStyle(
+                    color: Colors.white.withAlpha(140),
+                    fontSize: 13,
                   ),
                 ),
               ],
             ),
           ),
 
-          // Restrained Accent Swatches
+          // Accent Theme Picker (with Tella first & glowing dot)
           _section(
-            title: 'Accent',
+            title: 'Accent Theme',
             child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 10,
+              runSpacing: 10,
               children: TellaThemes.all.map((theme) {
                 final selected = theme.id == s.accentId;
                 return GestureDetector(
@@ -318,31 +327,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     HapticFeedback.selectionClick();
                     widget.onUpdateSettings(s.copyWith(accentId: theme.id));
                   },
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 8,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: selected
-                          ? theme.accentSoft
-                          : TellaTokens.surfaceInteractive,
-                      borderRadius: BorderRadius.circular(TellaTokens.rControl),
+                          ? theme.accentSoft.withAlpha(240)
+                          : Colors.white.withAlpha(10),
+                      borderRadius: BorderRadius.circular(13),
                       border: Border.all(
                         color: selected
-                            ? theme.accent.withAlpha(150)
-                            : TellaTokens.hairline,
+                            ? theme.accent
+                            : Colors.white.withAlpha(20),
+                        width: selected ? 1.5 : 1,
                       ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          width: 10,
-                          height: 10,
+                          width: 14,
+                          height: 14,
                           decoration: BoxDecoration(
                             color: theme.accent,
                             shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: theme.accent.withAlpha(110),
+                                blurRadius: 6,
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -350,10 +367,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           theme.name,
                           style: TextStyle(
                             color: selected
-                                ? TellaTokens.textPrimary
-                                : TellaTokens.textSecondary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
+                                ? theme.accent
+                                : const Color(0xFFE0DCEB),
+                            fontSize: 13,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
                           ),
                         ),
                       ],
@@ -364,146 +382,117 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
-          // Wallpaper & Scrim
+          // Wallpaper & Glass Controls
           _section(
-            title: 'Wallpaper',
+            title: 'Wallpaper & Glass',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: TellaTokens.textPrimary,
-                          side: const BorderSide(
-                            color: TellaTokens.hairlineStrong,
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 11),
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: p.accent,
+                          foregroundColor: p.onAccent,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(TellaTokens.rControl),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         onPressed: _pickWallpaper,
-                        icon: Icon(
-                          Icons.wallpaper_rounded,
-                          size: 17,
-                          color: p.accent,
-                        ),
+                        icon: const Icon(Icons.wallpaper_rounded, size: 18),
                         label: Text(
-                          s.wallpaperPath == null ? 'Choose image' : 'Change image',
-                          style: const TextStyle(fontSize: 13),
+                          s.wallpaperPath == null
+                              ? 'Pick Wallpaper'
+                              : 'Change Wallpaper',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),
                     if (s.wallpaperPath != null) ...[
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: TellaTokens.textSecondary,
-                          side: const BorderSide(color: TellaTokens.hairline),
+                          foregroundColor: const Color(0xFFD5D0E2),
+                          side: BorderSide(color: Colors.white.withAlpha(35)),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 11,
+                            vertical: 12,
                           ),
                           shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(TellaTokens.rControl),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         onPressed: () => widget
                             .onUpdateSettings(s.copyWith(clearWallpaper: true)),
-                        child: const Text('Clear', style: TextStyle(fontSize: 13)),
+                        child: const Text('Clear'),
                       ),
                     ],
                   ],
                 ),
                 const SizedBox(height: 14),
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'Blur',
-                      style: TextStyle(
-                        color: TellaTokens.textSecondary,
-                        fontSize: 13,
-                      ),
+                      'Background Blur',
+                      style: TextStyle(fontSize: 13.5),
                     ),
-                    const Spacer(),
                     Text(
                       s.wallpaperBlur.toStringAsFixed(0),
-                      style: TellaType.mono(size: 11.5, color: p.accent),
-                    ),
-                  ],
-                ),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 2,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 6,
-                    ),
-                    activeTrackColor: p.accent,
-                    inactiveTrackColor: Colors.white.withAlpha(20),
-                    thumbColor: p.accent,
-                  ),
-                  child: Slider(
-                    value: s.wallpaperBlur.clamp(0, 28),
-                    min: 0,
-                    max: 28,
-                    onChanged: (v) =>
-                        widget.onUpdateSettings(s.copyWith(wallpaperBlur: v)),
-                  ),
-                ),
-                Row(
-                  children: [
-                    const Text(
-                      'Scrim opacity',
                       style: TextStyle(
-                        color: TellaTokens.textSecondary,
-                        fontSize: 13,
+                        color: p.accent,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const Spacer(),
+                  ],
+                ),
+                Slider(
+                  value: s.wallpaperBlur.clamp(0, 28),
+                  min: 0,
+                  max: 28,
+                  activeColor: p.accent,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(wallpaperBlur: v)),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Darkness Dimmer',
+                      style: TextStyle(fontSize: 13.5),
+                    ),
                     Text(
                       '${(s.wallpaperDim * 100).round()}%',
-                      style: TellaType.mono(size: 11.5, color: p.accent),
+                      style: TextStyle(
+                        color: p.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 2,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 6,
-                    ),
-                    activeTrackColor: p.accent,
-                    inactiveTrackColor: Colors.white.withAlpha(20),
-                    thumbColor: p.accent,
-                  ),
-                  child: Slider(
-                    value: s.wallpaperDim.clamp(0.30, 0.94),
-                    min: 0.30,
-                    max: 0.94,
-                    onChanged: (v) =>
-                        widget.onUpdateSettings(s.copyWith(wallpaperDim: v)),
-                  ),
+                Slider(
+                  value: s.wallpaperDim.clamp(0.30, 0.94),
+                  min: 0.30,
+                  max: 0.94,
+                  activeColor: p.accent,
+                  onChanged: (v) =>
+                      widget.onUpdateSettings(s.copyWith(wallpaperDim: v)),
                 ),
               ],
             ),
           ),
 
-          // Extractor Defaults
+          // Rust Extractor Defaults
           _section(
-            title: 'Search Engine',
+            title: 'Rust Extractor',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Context paragraphs',
-                  style: TextStyle(
-                    color: TellaTokens.textSecondary,
-                    fontSize: 13,
-                  ),
+                  'Context paragraphs around matches',
+                  style: TextStyle(fontSize: 13.5),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -519,28 +508,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               s.copyWith(contextParagraphs: ctxVal),
                             );
                           },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 9),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: active
-                                  ? p.accentSoft
-                                  : TellaTokens.surfaceInteractive,
-                              borderRadius:
-                                  BorderRadius.circular(TellaTokens.rControl),
+                                  ? p.accentSoft.withAlpha(240)
+                                  : Colors.white.withAlpha(10),
+                              borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                 color: active
-                                    ? p.accent.withAlpha(140)
-                                    : TellaTokens.hairline,
+                                    ? p.accent
+                                    : Colors.white.withAlpha(20),
                               ),
                             ),
                             child: Text(
                               '±$ctxVal',
-                              style: TellaType.mono(
-                                size: 12,
+                              style: TextStyle(
                                 color: active
                                     ? p.accent
-                                    : TellaTokens.textSecondary,
+                                    : const Color(0xFFD5D0E2),
+                                fontSize: 13,
+                                fontWeight: active
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
                               ),
                             ),
                           ),
@@ -551,18 +543,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Preset keywords',
-                  style: TextStyle(
-                    color: TellaTokens.textSecondary,
-                    fontSize: 13,
-                  ),
+                  'Satella preset keywords',
+                  style: TextStyle(fontSize: 13.5),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _presetCtrl,
                   style: const TextStyle(
-                    color: TellaTokens.textPrimary,
-                    fontSize: 13,
+                    color: Color(0xFFF3F0FA),
+                    fontSize: 13.5,
                   ),
                   onSubmitted: (v) {
                     if (v.trim().isNotEmpty) {
@@ -597,15 +586,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           // Full Lossless Backup (.zip)
           _section(
-            title: 'Full Backup (Quotes + Art)',
+            title: 'Full Backup (Moments + Art)',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Streaming uncompressed .zip archive with quotes, metadata, and original artwork files.',
+                Text(
+                  'Streaming uncompressed .zip archive bundling saved moments, metadata, and original artwork files losslessly.',
                   style: TextStyle(
-                    color: TellaTokens.textSecondary,
-                    fontSize: 12.5,
+                    color: Colors.white.withAlpha(150),
+                    fontSize: 12.8,
                     height: 1.4,
                   ),
                 ),
@@ -616,32 +605,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: p.accent,
                       foregroundColor: p.onAccent,
-                      elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(TellaTokens.rControl),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     onPressed:
                         (_zipExporting || _zipRestoring) ? null : _exportFullZip,
                     icon: _zipExporting
                         ? SizedBox(
-                            width: 15,
-                            height: 15,
+                            width: 16,
+                            height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: p.onAccent,
                             ),
                           )
-                        : const Icon(Icons.archive_outlined, size: 17),
+                        : const Icon(Icons.archive_outlined, size: 18),
                     label: Text(
                       _zipExporting
-                          ? 'Exporting backup'
+                          ? 'Exporting Backup...'
                           : 'Export Full Backup (.zip)',
                       style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -651,33 +638,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: TellaTokens.textPrimary,
-                      side: const BorderSide(color: TellaTokens.hairlineStrong),
+                      foregroundColor: const Color(0xFFF3F0FA),
+                      side: BorderSide(color: p.accent.withAlpha(110)),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(TellaTokens.rControl),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     onPressed:
                         (_zipExporting || _zipRestoring) ? null : _restoreFullZip,
                     icon: _zipRestoring
                         ? SizedBox(
-                            width: 15,
-                            height: 15,
+                            width: 16,
+                            height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: p.accent,
                             ),
                           )
-                        : const Icon(Icons.unarchive_outlined, size: 17),
+                        : Icon(
+                            Icons.unarchive_outlined,
+                            size: 18,
+                            color: p.accent,
+                          ),
                     label: Text(
                       _zipRestoring
-                          ? 'Restoring backup'
+                          ? 'Restoring Backup...'
                           : 'Restore Full Backup (.zip)',
                       style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -688,18 +678,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           // JSON Archive Backup (v2 compatible)
           _section(
-            title: 'JSON Archive',
+            title: 'JSON Backup',
             child: Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: TellaTokens.textPrimary,
-                      side: const BorderSide(color: TellaTokens.hairlineStrong),
-                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      foregroundColor: const Color(0xFFF3F0FA),
+                      side: BorderSide(color: Colors.white.withAlpha(35)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(TellaTokens.rControl),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     onPressed: _exportBackup,
@@ -714,16 +703,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: TellaTokens.textSecondary,
-                      side: const BorderSide(color: TellaTokens.hairline),
-                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      foregroundColor: const Color(0xFFD5D0E2),
+                      side: BorderSide(color: Colors.white.withAlpha(28)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(TellaTokens.rControl),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     onPressed: _importBackup,

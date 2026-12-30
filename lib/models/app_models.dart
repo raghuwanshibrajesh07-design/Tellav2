@@ -457,13 +457,13 @@ class AppSettings {
     this.accentId = 'tella',
     this.wallpaperPath,
     this.wallpaperBlur = 14.0,
-    this.wallpaperDim = 0.72,
+    this.wallpaperDim = 0.68,
     this.contextParagraphs = 1,
     this.satellaPreset = 'Satella, Witch of Envy, Shadow Garden, jealous witch',
-    this.readerSurface = 'graphite',
-    this.readerFontSize = 17.5,
-    this.readerLineHeight = 1.68,
-    this.readerHorizontalMargin = 22.0,
+    this.readerSurface = 'glass',
+    this.readerFontSize = 16.0,
+    this.readerLineHeight = 1.62,
+    this.readerHorizontalMargin = 20.0,
     this.readerUseSerif = true,
   });
 

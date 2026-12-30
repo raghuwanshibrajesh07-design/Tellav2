@@ -128,11 +128,9 @@ class _SavedScreenState extends State<SavedScreen> {
   Future<void> _showFolderOptions(SavedFolder folder) async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: TellaTokens.surfaceElevated,
+      backgroundColor: const Color(0xFF161320),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(TellaTokens.rSheet),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(
@@ -285,11 +283,9 @@ class _SavedScreenState extends State<SavedScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: TellaTokens.surfaceElevated,
+      backgroundColor: const Color(0xFF161320),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(TellaTokens.rSheet),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
         return StatefulBuilder(
@@ -529,11 +525,9 @@ class _SavedScreenState extends State<SavedScreen> {
     final text = StorageService.formatMomentsAsText(title, list);
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: TellaTokens.surfaceElevated,
+      backgroundColor: const Color(0xFF161320),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(TellaTokens.rSheet),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(
@@ -609,23 +603,24 @@ class _SavedScreenState extends State<SavedScreen> {
         onTap();
       },
       onLongPress: onLongPress,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? p.accentSoft : TellaTokens.surfaceInteractive,
-          borderRadius: BorderRadius.circular(TellaTokens.rControl),
+          color:
+              selected ? p.accentSoft.withAlpha(235) : p.cardBase.withAlpha(185),
+          borderRadius: BorderRadius.circular(11),
           border: Border.all(
-            color: selected
-                ? p.accent.withAlpha(135)
-                : TellaTokens.hairline,
+            color:
+                selected ? p.accent.withAlpha(155) : Colors.white.withAlpha(22),
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? p.accent : TellaTokens.textSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
+            color: selected ? p.accent : const Color(0xFFD5D0E2),
+            fontSize: 12.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),
@@ -637,19 +632,19 @@ class _SavedScreenState extends State<SavedScreen> {
     final inkColor = TellaTokens.highlightColorById(m.highlightColor);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       decoration: BoxDecoration(
-        color: TellaTokens.surfaceElevated,
-        borderRadius: BorderRadius.circular(TellaTokens.rCard),
+        color: p.cardBase.withAlpha(205),
+        borderRadius: BorderRadius.circular(18),
         border: Border(
           left: BorderSide(
-            color: inkColor ?? TellaTokens.hairline,
-            width: inkColor != null ? 2.5 : 1,
+            color: inkColor ?? Colors.white.withAlpha(22),
+            width: inkColor != null ? 3.0 : 1.0,
           ),
-          top: const BorderSide(color: TellaTokens.hairline),
-          right: const BorderSide(color: TellaTokens.hairline),
-          bottom: const BorderSide(color: TellaTokens.hairline),
+          top: BorderSide(color: Colors.white.withAlpha(22)),
+          right: BorderSide(color: Colors.white.withAlpha(22)),
+          bottom: BorderSide(color: Colors.white.withAlpha(22)),
         ),
       ),
       child: Column(
@@ -657,49 +652,50 @@ class _SavedScreenState extends State<SavedScreen> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  [
-                    if (m.bookTag.isNotEmpty) m.bookTag,
-                    if (_selectedFolderId == null) folderName,
-                    if (m.isManual) 'MANUAL',
-                  ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TellaType.mono(
-                    size: 10.5,
-                    color: inkColor ?? p.accent,
+              if (m.bookTag.isNotEmpty) ...[
+                TagPill(text: m.bookTag, palette: p),
+                const SizedBox(width: 6),
+              ],
+              if (_selectedFolderId == null) ...[
+                TagPill(text: folderName, palette: p, subtle: true),
+                const SizedBox(width: 6),
+              ],
+              if (m.isManual)
+                Text(
+                  'Manual',
+                  style: TextStyle(
+                    color: Colors.white.withAlpha(115),
+                    fontSize: 11.5,
                   ),
                 ),
-              ),
+              const Spacer(),
               GlassIconBtn(
-                tooltip: 'Edit',
+                tooltip: 'Edit or move folder',
                 icon: Icons.edit_outlined,
-                size: 30,
                 onTap: () => _showAddOrEditMomentSheet(existing: m),
               ),
+              const SizedBox(width: 6),
               GlassIconBtn(
-                tooltip: 'Copy',
+                tooltip: 'Copy moment',
                 icon: Icons.copy_rounded,
-                size: 30,
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: m.plainText()));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Copied')),
+                    const SnackBar(content: Text('Copied to clipboard')),
                   );
                 },
               ),
+              const SizedBox(width: 6),
               GlassIconBtn(
-                tooltip: 'Delete',
+                tooltip: 'Delete moment',
                 icon: Icons.delete_outline_rounded,
-                size: 30,
-                iconColor: TellaTokens.textMuted,
+                iconColor: const Color(0xFFA09BAE),
                 onTap: () async {
                   await widget.onDeleteMoment(m.id);
                   if (!mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: const Text('Quote removed'),
+                      content: const Text('Moment removed'),
                       action: SnackBarAction(
                         label: 'Undo',
                         textColor: p.accent,
@@ -711,7 +707,7 @@ class _SavedScreenState extends State<SavedScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           SelectionArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -719,10 +715,10 @@ class _SavedScreenState extends State<SavedScreen> {
                 Text(
                   m.chapterTitle,
                   style: const TextStyle(
-                    color: TellaTokens.textPrimary,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.15,
+                    color: Color(0xFFF6F4FC),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.1,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -736,13 +732,16 @@ class _SavedScreenState extends State<SavedScreen> {
                   ),
                 ),
                 if (m.note.trim().isNotEmpty) ...[
-                  const Divider(height: 12),
+                  Divider(
+                    height: 14,
+                    color: Colors.white.withAlpha(20),
+                  ),
                   Text(
                     m.note.trim(),
                     style: TellaType.prose(
-                      size: 12.8,
+                      size: 13,
                       height: 1.45,
-                      color: inkColor ?? TellaTokens.textSecondary,
+                      color: inkColor ?? const Color(0xFFD5D0E2),
                       italic: true,
                     ),
                   ),
@@ -763,189 +762,235 @@ class _SavedScreenState extends State<SavedScreen> {
 
     return SafeArea(
       bottom: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        activeFolder?.name ?? 'Saved',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TellaType.header(size: 24),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${list.length} quotes · ${widget.folders.length} folders',
-                        style: TellaType.mono(
-                          size: 11.5,
-                          color: TellaTokens.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                GlassIconBtn(
-                  tooltip: 'Search',
-                  icon: _showSearch ? Icons.close_rounded : Icons.search_rounded,
-                  onTap: () => setState(() {
-                    _showSearch = !_showSearch;
-                    if (!_showSearch) _searchQuery = '';
-                  }),
-                ),
-                const SizedBox(width: 2),
-                GlassIconBtn(
-                  tooltip: 'Add quote',
-                  icon: Icons.add_rounded,
-                  iconColor: p.accent,
-                  onTap: () => _showAddOrEditMomentSheet(),
-                ),
-                const SizedBox(width: 2),
-                GlassIconBtn(
-                  tooltip: 'Export',
-                  icon: Icons.ios_share_rounded,
-                  onTap: () =>
-                      _exportMoments(activeFolder?.name ?? 'All Saved', list),
-                ),
-                if (activeFolder != null)
-                  GlassIconBtn(
-                    tooltip: 'Folder options',
-                    icon: Icons.more_horiz_rounded,
-                    onTap: () => _showFolderOptions(activeFolder),
-                  ),
-              ],
-            ),
-          ),
-
-          if (_showSearch)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                autofocus: true,
-                onChanged: (v) => setState(() => _searchQuery = v),
-                style: const TextStyle(
-                  color: TellaTokens.textPrimary,
-                  fontSize: 13.5,
-                ),
-                decoration: const InputDecoration(
-                  hintText: 'Filter quotes or notes',
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    size: 17,
-                    color: TellaTokens.textMuted,
-                  ),
-                  isDense: true,
-                ),
-              ),
-            ),
-
-          SizedBox(
-            height: 32,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                _folderChip(
-                  label: 'All (${widget.moments.length})',
-                  selected: _selectedFolderId == null,
-                  onTap: () => setState(() => _selectedFolderId = null),
-                ),
-                const SizedBox(width: 6),
-                ...widget.folders.map((folder) {
-                  final count = _countForFolder(folder.id);
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: _folderChip(
-                      label: '${folder.name} ($count)',
-                      selected: _selectedFolderId == folder.id,
-                      onTap: () => setState(() => _selectedFolderId = folder.id),
-                      onLongPress: () => _showFolderOptions(folder),
-                    ),
-                  );
-                }),
-                GestureDetector(
-                  onTap: _showCreateFolderDialog,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(TellaTokens.rControl),
-                      border: Border.all(color: TellaTokens.hairlineStrong),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add_rounded, size: 14, color: p.accent),
-                        const SizedBox(width: 3),
-                        Text(
-                          'Folder',
-                          style: TextStyle(
-                            color: p.accent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          Expanded(
-            child: list.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 36),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // v3.1.1 Header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 14, 6),
+                child: Row(
+                  children: [
+                    Expanded(
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
-                            Icons.bookmark_border_rounded,
-                            size: 32,
-                            color: TellaTokens.textMuted,
-                          ),
-                          const SizedBox(height: 12),
                           Text(
-                            activeFolder == null
-                                ? 'No saved quotes'
-                                : 'Empty folder',
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w600,
-                              color: TellaTokens.textPrimary,
+                            activeFolder?.name ?? 'Saved',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              color: p.accent,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Clip from the reader, save from search, or tap + above.',
-                            textAlign: TextAlign.center,
+                          const SizedBox(height: 2),
+                          Text(
+                            '${list.length} ${list.length == 1 ? "moment" : "moments"} • ${widget.folders.length} ${widget.folders.length == 1 ? "folder" : "folders"}',
                             style: TextStyle(
-                              color: TellaTokens.textSecondary,
+                              color: Colors.white.withAlpha(145),
                               fontSize: 13,
                             ),
                           ),
                         ],
                       ),
                     ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 104),
-                    itemCount: list.length,
-                    itemBuilder: (ctx, idx) => _buildMomentCard(list[idx], p),
+                    IconButton(
+                      tooltip: 'Search saved',
+                      onPressed: () => setState(() {
+                        _showSearch = !_showSearch;
+                        if (!_showSearch) _searchQuery = '';
+                      }),
+                      icon: Icon(
+                        _showSearch ? Icons.close_rounded : Icons.search_rounded,
+                        color: p.accent,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Export saved',
+                      onPressed: () =>
+                          _exportMoments(activeFolder?.name ?? 'All Saved', list),
+                      icon: Icon(Icons.ios_share_rounded, color: p.accent),
+                    ),
+                    if (activeFolder != null)
+                      IconButton(
+                        tooltip: 'Folder options',
+                        onPressed: () => _showFolderOptions(activeFolder),
+                        icon: Icon(Icons.more_horiz_rounded, color: p.accent),
+                      ),
+                  ],
+                ),
+              ),
+
+              if (_showSearch)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: TextField(
+                    autofocus: true,
+                    onChanged: (v) => setState(() => _searchQuery = v),
+                    style: const TextStyle(
+                      color: Color(0xFFF3F0FA),
+                      fontSize: 14,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Filter quotes, tags, or notes...',
+                      hintStyle: TextStyle(color: Colors.white.withAlpha(90)),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        size: 18,
+                        color: Colors.white.withAlpha(110),
+                      ),
+                      filled: true,
+                      fillColor: p.cardBase.withAlpha(200),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: Colors.white.withAlpha(24)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: Colors.white.withAlpha(24)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: p.accent.withAlpha(160)),
+                      ),
+                    ),
                   ),
+                ),
+
+              // Horizontal Glass Folder Pill Bar
+              SizedBox(
+                height: 36,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    _folderChip(
+                      label: 'All (${widget.moments.length})',
+                      selected: _selectedFolderId == null,
+                      onTap: () => setState(() => _selectedFolderId = null),
+                    ),
+                    const SizedBox(width: 8),
+                    ...widget.folders.map((folder) {
+                      final count = _countForFolder(folder.id);
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _folderChip(
+                          label: '${folder.name} ($count)',
+                          selected: _selectedFolderId == folder.id,
+                          onTap: () =>
+                              setState(() => _selectedFolderId = folder.id),
+                          onLongPress: () => _showFolderOptions(folder),
+                        ),
+                      );
+                    }),
+                    GestureDetector(
+                      onTap: _showCreateFolderDialog,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(10),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(color: p.accent.withAlpha(85)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_rounded, size: 15, color: p.accent),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Folder',
+                              style: TextStyle(
+                                color: p.accent,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              Expanded(
+                child: list.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 36),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.bookmark_border_rounded,
+                                size: 42,
+                                color: p.accent.withAlpha(185),
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                activeFolder == null
+                                    ? 'No saved moments yet'
+                                    : 'No moments in "${activeFolder.name}"',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFF6F4FC),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Clip paragraphs in the reader, save scenes from Extract, or tap Add Moment below.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white.withAlpha(145),
+                                  fontSize: 13.5,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
+                        itemCount: list.length,
+                        itemBuilder: (ctx, idx) =>
+                            _buildMomentCard(list[idx], p),
+                      ),
+              ),
+            ],
+          ),
+
+          // Manual Add Floating Button positioned cleanly above floating pill nav
+          Positioned(
+            right: 18,
+            bottom: 98,
+            child: FloatingActionButton.extended(
+              heroTag: 'tella_add_manual',
+              backgroundColor: p.accent,
+              foregroundColor: p.onAccent,
+              elevation: 4,
+              onPressed: () => _showAddOrEditMomentSheet(),
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: const Text(
+                'Add Moment',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+              ),
+            ),
           ),
         ],
       ),

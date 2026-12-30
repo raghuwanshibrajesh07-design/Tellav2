@@ -46,10 +46,10 @@ class _ReaderPalette {
         );
       case 'glass':
         return const _ReaderPalette(
-          bg: Color(0xFF09090B),
-          chrome: Color(0xD90E0E11),
-          text: Color(0xFFECECEF),
-          textMuted: Color(0xFF90909B),
+          bg: Color(0xFF0C0A11),
+          chrome: Color(0xDE14111C),
+          text: Color(0xFFF3F0FA),
+          textMuted: Color(0xFFA09BAE),
           hairline: Color(0x16FFFFFF),
           isGlass: true,
         );
@@ -364,16 +364,15 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: TellaTokens.surfaceElevated,
+      backgroundColor: const Color(0xFF161320),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(TellaTokens.rSheet),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             final count = end - start + 1;
+            final p = widget.palette;
             return Padding(
               padding: EdgeInsets.only(
                 left: 20,
@@ -388,10 +387,10 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                   children: [
                     Center(
                       child: Container(
-                        width: 34,
-                        height: 3.5,
+                        width: 38,
+                        height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.white.withAlpha(42),
+                          color: Colors.white.withAlpha(50),
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -401,14 +400,29 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                       children: [
                         Text(
                           'Save Clip',
-                          style: TellaType.header(size: 17),
+                          style: TextStyle(
+                            color: p.accent,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                         const Spacer(),
-                        Text(
-                          'CH ${_chapterIndex + 1} · ¶ ${start + 1}${count > 1 ? "–${end + 1}" : ""}',
-                          style: TellaType.mono(
-                            size: 11,
-                            color: TellaTokens.textSecondary,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.accentSoft.withAlpha(220),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: p.accent.withAlpha(70)),
+                          ),
+                          child: Text(
+                            'CH ${_chapterIndex + 1} · ¶ ${start + 1}${count > 1 ? "–${end + 1}" : ""}',
+                            style: TellaType.mono(
+                              size: 11,
+                              color: p.accent,
+                            ),
                           ),
                         ),
                       ],
@@ -416,10 +430,11 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                     const SizedBox(height: 16),
                     Text(
                       'HIGHLIGHT INK',
-                      style: TellaType.mono(
-                        size: 10.5,
-                        color: TellaTokens.textMuted,
-                        letterSpacing: 0.9,
+                      style: TextStyle(
+                        color: Colors.white.withAlpha(135),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.1,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -459,11 +474,11 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                       controller: noteCtrl,
                       maxLines: 2,
                       style: const TextStyle(
-                        color: TellaTokens.textPrimary,
+                        color: Color(0xFFF3F0FA),
                         fontSize: 13.5,
                       ),
                       decoration: const InputDecoration(
-                        hintText: 'Note (optional)',
+                        hintText: 'Personal note (optional)',
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -471,10 +486,11 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                       children: [
                         Text(
                           'FOLDER',
-                          style: TellaType.mono(
-                            size: 10.5,
-                            color: TellaTokens.textMuted,
-                            letterSpacing: 0.9,
+                          style: TextStyle(
+                            color: Colors.white.withAlpha(135),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.1,
                           ),
                         ),
                         const Spacer(),
@@ -484,10 +500,11 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                               () => creatingFolder = !creatingFolder,
                             ),
                             child: Text(
-                              creatingFolder ? 'Cancel' : 'New Folder',
+                              creatingFolder ? 'Cancel' : '+ New Folder',
                               style: TextStyle(
-                                color: widget.palette.accent,
+                                color: p.accent,
                                 fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -501,7 +518,7 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                               controller: newFolderCtrl,
                               autofocus: true,
                               style: const TextStyle(
-                                color: TellaTokens.textPrimary,
+                                color: Color(0xFFF3F0FA),
                                 fontSize: 13.5,
                               ),
                               decoration: const InputDecoration(
@@ -512,12 +529,10 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                           const SizedBox(width: 8),
                           FilledButton(
                             style: FilledButton.styleFrom(
-                              backgroundColor: widget.palette.accent,
-                              foregroundColor: widget.palette.onAccent,
+                              backgroundColor: p.accent,
+                              foregroundColor: p.onAccent,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  TellaTokens.rControl,
-                                ),
+                                borderRadius: BorderRadius.circular(12),
                               ),
                             ),
                             onPressed: () async {
@@ -546,19 +561,18 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                           return ChoiceChip(
                             label: Text(f.name),
                             selected: sel,
-                            selectedColor: widget.palette.accentSoft,
-                            backgroundColor: TellaTokens.surfaceInteractive,
+                            selectedColor: p.accentSoft.withAlpha(240),
+                            backgroundColor: Colors.white.withAlpha(10),
                             labelStyle: TextStyle(
-                              color: sel
-                                  ? widget.palette.accent
-                                  : TellaTokens.textSecondary,
+                              color: sel ? p.accent : const Color(0xFFD5D0E2),
                               fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
+                              fontWeight:
+                                  sel ? FontWeight.w700 : FontWeight.w500,
                             ),
                             side: BorderSide(
                               color: sel
-                                  ? widget.palette.accent.withAlpha(130)
-                                  : TellaTokens.hairline,
+                                  ? p.accent.withAlpha(160)
+                                  : Colors.white.withAlpha(22),
                             ),
                             onSelected: (_) =>
                                 setSheetState(() => pickedFolderId = f.id),
@@ -568,15 +582,13 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                     const SizedBox(height: 18),
                     SizedBox(
                       width: double.infinity,
-                      height: 44,
+                      height: 46,
                       child: FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: widget.palette.accent,
-                          foregroundColor: widget.palette.onAccent,
+                          backgroundColor: p.accent,
+                          foregroundColor: p.onAccent,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              TellaTokens.rControl,
-                            ),
+                            borderRadius: BorderRadius.circular(13),
                           ),
                         ),
                         onPressed: () async {
@@ -614,7 +626,7 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                         },
                         child: const Text(
                           'Save to Archive',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),
@@ -637,17 +649,19 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
             color: selected
-                ? (color?.withAlpha(38) ?? TellaTokens.surfaceInteractive)
-                : TellaTokens.surfaceInteractive,
-            borderRadius: BorderRadius.circular(TellaTokens.rControl),
+                ? (color?.withAlpha(46) ?? widget.palette.accentSoft.withAlpha(220))
+                : Colors.white.withAlpha(10),
+            borderRadius: BorderRadius.circular(11),
             border: Border.all(
               color: selected
-                  ? (color ?? TellaTokens.textSecondary)
-                  : TellaTokens.hairline,
+                  ? (color ?? widget.palette.accent)
+                  : Colors.white.withAlpha(22),
+              width: selected ? 1.4 : 1,
             ),
           ),
           child: Row(
@@ -668,10 +682,10 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                 label,
                 style: TextStyle(
                   color: selected
-                      ? TellaTokens.textPrimary
-                      : TellaTokens.textSecondary,
+                      ? const Color(0xFFF6F4FC)
+                      : const Color(0xFFD5D0E2),
                   fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ],
@@ -684,160 +698,174 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
   void _showTypographySheet() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: TellaTokens.surfaceElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(TellaTokens.rSheet),
-        ),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             final s = _localSettings;
+            final p = widget.palette;
 
             void apply(AppSettings next) {
               setSheetState(() {});
               _updateReaderSettings(next);
             }
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                14,
-                20,
-                MediaQuery.of(ctx).padding.bottom + 20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 34,
-                      height: 3.5,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withAlpha(42),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+            return ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF161320).withAlpha(235),
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(24)),
+                    border: Border(
+                      top: BorderSide(color: Colors.white.withAlpha(26)),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'SURFACE',
-                    style: TellaType.mono(
-                      size: 10.5,
-                      color: TellaTokens.textMuted,
-                      letterSpacing: 0.9,
-                    ),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    14,
+                    20,
+                    MediaQuery.of(ctx).padding.bottom + 20,
                   ),
-                  const SizedBox(height: 10),
-                  Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _surfaceChip(
-                        id: 'oled',
-                        label: 'OLED',
-                        swatch: const Color(0xFF000000),
-                        current: s.readerSurface,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          apply(s.copyWith(readerSurface: 'oled'));
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      _surfaceChip(
-                        id: 'graphite',
-                        label: 'Graphite',
-                        swatch: const Color(0xFF121316),
-                        current: s.readerSurface,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          apply(s.copyWith(readerSurface: 'graphite'));
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      _surfaceChip(
-                        id: 'warm_ink',
-                        label: 'Warm Ink',
-                        swatch: const Color(0xFF191714),
-                        current: s.readerSurface,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          apply(s.copyWith(readerSurface: 'warm_ink'));
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      _surfaceChip(
-                        id: 'glass',
-                        label: 'Glass',
-                        swatch: const Color(0xFF1D1D22),
-                        current: s.readerSurface,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          apply(s.copyWith(readerSurface: 'glass'));
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Text(
-                        'TYPEFACE',
-                        style: TellaType.mono(
-                          size: 10.5,
-                          color: TellaTokens.textMuted,
-                          letterSpacing: 0.9,
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withAlpha(50),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
                       ),
-                      const Spacer(),
-                      _typeToggleBtn(
-                        label: 'Literata',
-                        serif: true,
-                        active: s.readerUseSerif,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          apply(s.copyWith(readerUseSerif: true));
-                        },
+                      const SizedBox(height: 16),
+                      Text(
+                        'SURFACE',
+                        style: TextStyle(
+                          color: Colors.white.withAlpha(135),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.1,
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      _typeToggleBtn(
-                        label: 'System',
-                        serif: false,
-                        active: !s.readerUseSerif,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          apply(s.copyWith(readerUseSerif: false));
-                        },
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          _surfaceChip(
+                            id: 'glass',
+                            label: 'Glass',
+                            swatch: p.accentSoft.withAlpha(210),
+                            current: s.readerSurface,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              apply(s.copyWith(readerSurface: 'glass'));
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          _surfaceChip(
+                            id: 'oled',
+                            label: 'OLED',
+                            swatch: const Color(0xFF000000),
+                            current: s.readerSurface,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              apply(s.copyWith(readerSurface: 'oled'));
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          _surfaceChip(
+                            id: 'graphite',
+                            label: 'Graphite',
+                            swatch: const Color(0xFF121316),
+                            current: s.readerSurface,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              apply(s.copyWith(readerSurface: 'graphite'));
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          _surfaceChip(
+                            id: 'warm_ink',
+                            label: 'Warm Ink',
+                            swatch: const Color(0xFF191714),
+                            current: s.readerSurface,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              apply(s.copyWith(readerSurface: 'warm_ink'));
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Text(
+                            'TYPEFACE',
+                            style: TextStyle(
+                              color: Colors.white.withAlpha(135),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                          const Spacer(),
+                          _typeToggleBtn(
+                            label: 'Literata',
+                            serif: true,
+                            active: s.readerUseSerif,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              apply(s.copyWith(readerUseSerif: true));
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          _typeToggleBtn(
+                            label: 'System',
+                            serif: false,
+                            active: !s.readerUseSerif,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              apply(s.copyWith(readerUseSerif: false));
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      _sliderRow(
+                        label: 'Font size',
+                        valueLabel: '${s.readerFontSize.toStringAsFixed(0)} sp',
+                        value: s.readerFontSize.clamp(14.0, 24.0),
+                        min: 14.0,
+                        max: 24.0,
+                        onChanged: (v) => apply(s.copyWith(readerFontSize: v)),
+                      ),
+                      _sliderRow(
+                        label: 'Line height',
+                        valueLabel: s.readerLineHeight.toStringAsFixed(2),
+                        value: s.readerLineHeight.clamp(1.45, 1.9),
+                        min: 1.45,
+                        max: 1.9,
+                        onChanged: (v) =>
+                            apply(s.copyWith(readerLineHeight: v)),
+                      ),
+                      _sliderRow(
+                        label: 'Margin',
+                        valueLabel: '${s.readerHorizontalMargin.round()} px',
+                        value: s.readerHorizontalMargin.clamp(16.0, 32.0),
+                        min: 16.0,
+                        max: 32.0,
+                        onChanged: (v) =>
+                            apply(s.copyWith(readerHorizontalMargin: v)),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  _sliderRow(
-                    label: 'Font size',
-                    valueLabel: '${s.readerFontSize.toStringAsFixed(0)} sp',
-                    value: s.readerFontSize.clamp(14.0, 24.0),
-                    min: 14.0,
-                    max: 24.0,
-                    onChanged: (v) => apply(s.copyWith(readerFontSize: v)),
-                  ),
-                  _sliderRow(
-                    label: 'Line height',
-                    valueLabel: s.readerLineHeight.toStringAsFixed(2),
-                    value: s.readerLineHeight.clamp(1.45, 1.9),
-                    min: 1.45,
-                    max: 1.9,
-                    onChanged: (v) => apply(s.copyWith(readerLineHeight: v)),
-                  ),
-                  _sliderRow(
-                    label: 'Margin',
-                    valueLabel: '${s.readerHorizontalMargin.round()} px',
-                    value: s.readerHorizontalMargin.clamp(16.0, 32.0),
-                    min: 16.0,
-                    max: 32.0,
-                    onChanged: (v) =>
-                        apply(s.copyWith(readerHorizontalMargin: v)),
-                  ),
-                ],
+                ),
               ),
             );
           },
@@ -857,14 +885,15 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             color: swatch,
-            borderRadius: BorderRadius.circular(TellaTokens.rControl),
+            borderRadius: BorderRadius.circular(11),
             border: Border.all(
-              color: active ? widget.palette.accent : TellaTokens.hairlineStrong,
-              width: active ? 1.4 : 1,
+              color: active ? widget.palette.accent : Colors.white.withAlpha(28),
+              width: active ? 1.5 : 1,
             ),
           ),
           alignment: Alignment.center,
@@ -873,9 +902,9 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: active ? widget.palette.accent : TellaTokens.textSecondary,
+              color: active ? widget.palette.accent : const Color(0xFFD5D0E2),
               fontSize: 11.5,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
         ),
@@ -891,17 +920,18 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
   }) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
           color: active
-              ? widget.palette.accentSoft
-              : TellaTokens.surfaceInteractive,
-          borderRadius: BorderRadius.circular(TellaTokens.rControl),
+              ? widget.palette.accentSoft.withAlpha(240)
+              : Colors.white.withAlpha(10),
+          borderRadius: BorderRadius.circular(11),
           border: Border.all(
             color: active
-                ? widget.palette.accent.withAlpha(140)
-                : TellaTokens.hairline,
+                ? widget.palette.accent.withAlpha(160)
+                : Colors.white.withAlpha(22),
           ),
         ),
         child: Text(
@@ -912,15 +942,15 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                   height: 1.1,
                   color: active
                       ? widget.palette.accent
-                      : TellaTokens.textSecondary,
+                      : const Color(0xFFD5D0E2),
                   weight: FontWeight.w600,
                 )
               : TextStyle(
                   fontSize: 13,
                   color: active
                       ? widget.palette.accent
-                      : TellaTokens.textSecondary,
-                  fontWeight: FontWeight.w500,
+                      : const Color(0xFFD5D0E2),
+                  fontWeight: FontWeight.w600,
                 ),
         ),
       ),
@@ -943,7 +973,7 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
             Text(
               label,
               style: const TextStyle(
-                color: TellaTokens.textSecondary,
+                color: Color(0xFFD5D0E2),
                 fontSize: 13,
               ),
             ),
@@ -959,11 +989,11 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
         ),
         SliderTheme(
           data: SliderTheme.of(context).copyWith(
-            trackHeight: 2,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+            trackHeight: 2.5,
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.5),
             overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
             activeTrackColor: widget.palette.accent,
-            inactiveTrackColor: Colors.white.withAlpha(22),
+            inactiveTrackColor: Colors.white.withAlpha(24),
             thumbColor: widget.palette.accent,
           ),
           child: Slider(
@@ -978,9 +1008,21 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
   }
 
   Widget _buildGlassWallpaper() {
+    final p = widget.palette;
     final wp = _localSettings.wallpaperPath;
     if (wp == null || !File(wp).existsSync()) {
-      return Container(color: TellaTokens.surfaceBase);
+      return Container(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0.0, -0.85),
+            radius: 1.15,
+            colors: [
+              p.accentSoft.withAlpha(110),
+              p.bgBase,
+            ],
+          ),
+        ),
+      );
     }
     final img = Image.file(
       File(wp),
@@ -1001,8 +1043,8 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
               )
             : img,
         Container(
-          color: TellaTokens.surfaceBase.withAlpha(
-            (_localSettings.wallpaperDim.clamp(0.55, 0.92) * 255).round(),
+          color: p.bgBase.withAlpha(
+            (_localSettings.wallpaperDim.clamp(0.42, 0.94) * 255).round(),
           ),
         ),
       ],
@@ -1049,9 +1091,10 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
             TextSpan(
               text: text.substring(s, e),
               style: TextStyle(
-                color: rp.text,
-                backgroundColor: p.accent.withAlpha(isMatchedTarget ? 64 : 38),
-                fontWeight: FontWeight.w600,
+                color: const Color(0xFFFDFBFF),
+                backgroundColor:
+                    p.accentStrong.withAlpha(isMatchedTarget ? 105 : 78),
+                fontWeight: FontWeight.w700,
               ),
             ),
           );
@@ -1067,14 +1110,14 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
     Color? bgTint;
     Color? borderLeft;
     if (isClipSelected) {
-      bgTint = p.accent.withAlpha(34);
+      bgTint = p.accentSoft.withAlpha(140);
       borderLeft = p.accent;
     } else if (savedInkColor != null) {
-      bgTint = savedInkColor.withAlpha(28);
-      borderLeft = savedInkColor.withAlpha(210);
+      bgTint = savedInkColor.withAlpha(32);
+      borderLeft = savedInkColor.withAlpha(220);
     } else if (isMatchedTarget) {
-      bgTint = p.accent.withAlpha(24);
-      borderLeft = p.accent.withAlpha(190);
+      bgTint = p.accentSoft.withAlpha(95);
+      borderLeft = p.accent.withAlpha(210);
     }
 
     Widget content = Container(
@@ -1292,153 +1335,171 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
               child: AnimatedOpacity(
                 opacity: _showChrome ? 1.0 : 0.0,
                 duration: const Duration(milliseconds: 200),
-                child: Container(
-                  padding: EdgeInsets.fromLTRB(4, topPad + 4, 8, 8),
-                  decoration: BoxDecoration(
-                    color: rp.chrome,
-                    border: Border(bottom: BorderSide(color: rp.hairline)),
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Back',
-                        onPressed: () {
-                          _persistProgressNow();
-                          Navigator.of(context).pop();
-                        },
-                        icon: Icon(
-                          Icons.arrow_back_rounded,
-                          size: 21,
-                          color: rp.text,
-                        ),
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: rp.isGlass ? 16 : 0,
+                      sigmaY: rp.isGlass ? 16 : 0,
+                    ),
+                    child: Container(
+                      padding: EdgeInsets.fromLTRB(4, topPad + 4, 8, 8),
+                      decoration: BoxDecoration(
+                        color: rp.chrome,
+                        border: Border(bottom: BorderSide(color: rp.hairline)),
                       ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _chapterTitle.isNotEmpty
-                                  ? _chapterTitle
-                                  : widget.bookTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: rp.text,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.2,
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Back',
+                            onPressed: () {
+                              _persistProgressNow();
+                              Navigator.of(context).pop();
+                            },
+                            icon: Icon(
+                              Icons.arrow_back_rounded,
+                              size: 21,
+                              color: rp.text,
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _chapterTitle.isNotEmpty
+                                      ? _chapterTitle
+                                      : widget.bookTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: rp.text,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                if (_totalChapters > 0)
+                                  Text(
+                                    'CH ${_chapterIndex + 1}/$_totalChapters · $pct%',
+                                    style: TellaType.mono(
+                                      size: 10.5,
+                                      color: p.accent,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (widget.onClipSave != null)
+                            IconButton(
+                              tooltip:
+                                  _clipMode ? 'Exit clip mode' : 'Clip paragraphs',
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _clipMode = !_clipMode;
+                                  if (!_clipMode) {
+                                    _clipStart = null;
+                                    _clipEnd = null;
+                                  }
+                                });
+                              },
+                              icon: Icon(
+                                _clipMode
+                                    ? Icons.bookmark_added_rounded
+                                    : Icons.bookmark_add_outlined,
+                                size: 20,
+                                color: _clipMode ? p.accent : rp.textMuted,
                               ),
                             ),
-                            if (_totalChapters > 0)
-                              Text(
-                                'CH ${_chapterIndex + 1}/$_totalChapters · $pct%',
-                                style: TellaType.mono(
-                                  size: 10.5,
-                                  color: rp.textMuted,
-                                ),
+                          TextButton(
+                            onPressed: _showTypographySheet,
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(40, 36),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                            ),
+                            child: Text(
+                              'Aa',
+                              style: TellaType.prose(
+                                size: 16,
+                                height: 1.0,
+                                color: p.accent,
+                                weight: FontWeight.w600,
                               ),
-                          ],
-                        ),
-                      ),
-                      if (widget.onClipSave != null)
-                        IconButton(
-                          tooltip: _clipMode ? 'Exit clip mode' : 'Clip paragraphs',
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            setState(() {
-                              _clipMode = !_clipMode;
-                              if (!_clipMode) {
-                                _clipStart = null;
-                                _clipEnd = null;
-                              }
-                            });
-                          },
-                          icon: Icon(
-                            _clipMode
-                                ? Icons.bookmark_added_rounded
-                                : Icons.bookmark_add_outlined,
-                            size: 20,
-                            color: _clipMode ? p.accent : rp.textMuted,
+                            ),
                           ),
-                        ),
-                      TextButton(
-                        onPressed: _showTypographySheet,
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(40, 36),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                        ),
-                        child: Text(
-                          'Aa',
-                          style: TellaType.prose(
-                            size: 16,
-                            height: 1.0,
-                            color: rp.text,
-                            weight: FontWeight.w600,
-                          ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
 
-          // Clip mode action bar
+          // Clip mode action bar (dark glass)
           if (_clipMode)
             Positioned(
               left: 16,
               right: 16,
               bottom: bottomPad + 16,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: TellaTokens.surfaceElevated,
-                  borderRadius: BorderRadius.circular(TellaTokens.rCard),
-                  border: Border.all(color: TellaTokens.hairlineStrong),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        hasClipSelection
-                            ? '${_clipEnd! - _clipStart! + 1} paragraph${_clipEnd == _clipStart ? "" : "s"} selected'
-                            : 'Tap paragraph to clip range',
-                        style: const TextStyle(
-                          color: TellaTokens.textPrimary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
                     ),
-                    TextButton(
-                      onPressed: () => setState(() {
-                        _clipMode = false;
-                        _clipStart = null;
-                        _clipEnd = null;
-                      }),
-                      child: const Text('Cancel'),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF14111C).withAlpha(228),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: p.accent.withAlpha(90)),
                     ),
-                    const SizedBox(width: 6),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: p.accent,
-                        foregroundColor: p.onAccent,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            TellaTokens.rControl,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            hasClipSelection
+                                ? '${_clipEnd! - _clipStart! + 1} paragraph${_clipEnd == _clipStart ? "" : "s"} selected'
+                                : 'Tap paragraph to clip range',
+                            style: const TextStyle(
+                              color: Color(0xFFF6F4FC),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                      ),
-                      onPressed: hasClipSelection ? _showClipSaveSheet : null,
-                      child: const Text(
-                        'Save',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _clipMode = false;
+                            _clipStart = null;
+                            _clipEnd = null;
+                          }),
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: p.accent,
+                            foregroundColor: p.onAccent,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed:
+                              hasClipSelection ? _showClipSaveSheet : null,
+                          child: const Text(
+                            'Save',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1454,68 +1515,76 @@ class _ChapterReaderScreenState extends State<ChapterReaderScreen> {
                 child: AnimatedOpacity(
                   opacity: _showChrome ? 1.0 : 0.0,
                   duration: const Duration(milliseconds: 200),
-                  child: Container(
-                    padding: EdgeInsets.fromLTRB(12, 8, 12, bottomPad + 10),
-                    decoration: BoxDecoration(
-                      color: rp.chrome,
-                      border: Border(top: BorderSide(color: rp.hairline)),
-                    ),
-                    child: Row(
-                      children: [
-                        TextButton.icon(
-                          onPressed: hasPrev
-                              ? () {
-                                  HapticFeedback.selectionClick();
-                                  _loadChapter(_chapterIndex - 1);
-                                }
-                              : null,
-                          icon: Icon(
-                            Icons.chevron_left_rounded,
-                            size: 18,
-                            color: hasPrev ? rp.text : rp.textMuted,
-                          ),
-                          label: Text(
-                            'Prev',
-                            style: TextStyle(
-                              color: hasPrev ? rp.text : rp.textMuted,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(
+                        sigmaX: rp.isGlass ? 16 : 0,
+                        sigmaY: rp.isGlass ? 16 : 0,
+                      ),
+                      child: Container(
+                        padding: EdgeInsets.fromLTRB(12, 8, 12, bottomPad + 10),
+                        decoration: BoxDecoration(
+                          color: rp.chrome,
+                          border: Border(top: BorderSide(color: rp.hairline)),
+                        ),
+                        child: Row(
+                          children: [
+                            TextButton.icon(
+                              onPressed: hasPrev
+                                  ? () {
+                                      HapticFeedback.selectionClick();
+                                      _loadChapter(_chapterIndex - 1);
+                                    }
+                                  : null,
+                              icon: Icon(
+                                Icons.chevron_left_rounded,
+                                size: 18,
+                                color: hasPrev ? p.accent : rp.textMuted,
+                              ),
+                              label: Text(
+                                'Prev',
+                                style: TextStyle(
+                                  color: hasPrev ? rp.text : rp.textMuted,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          _totalChapters > 0
-                              ? '${_chapterIndex + 1} / $_totalChapters'
-                              : '—',
-                          style: TellaType.mono(
-                            size: 11.5,
-                            color: rp.textMuted,
-                          ),
-                        ),
-                        const Spacer(),
-                        TextButton.icon(
-                          onPressed: hasNext
-                              ? () {
-                                  HapticFeedback.selectionClick();
-                                  _loadChapter(_chapterIndex + 1);
-                                }
-                              : null,
-                          label: Text(
-                            'Next',
-                            style: TextStyle(
-                              color: hasNext ? rp.text : rp.textMuted,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                            const Spacer(),
+                            Text(
+                              _totalChapters > 0
+                                  ? '${_chapterIndex + 1} / $_totalChapters'
+                                  : '—',
+                              style: TellaType.mono(
+                                size: 11.5,
+                                color: rp.textMuted,
+                              ),
                             ),
-                          ),
-                          icon: Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: hasNext ? rp.text : rp.textMuted,
-                          ),
+                            const Spacer(),
+                            TextButton.icon(
+                              onPressed: hasNext
+                                  ? () {
+                                      HapticFeedback.selectionClick();
+                                      _loadChapter(_chapterIndex + 1);
+                                    }
+                                  : null,
+                              label: Text(
+                                'Next',
+                                style: TextStyle(
+                                  color: hasNext ? rp.text : rp.textMuted,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              icon: Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: hasNext ? p.accent : rp.textMuted,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
