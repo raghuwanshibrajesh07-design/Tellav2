@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:path_provider/path_provider.dart';
@@ -332,8 +333,18 @@ class StorageService {
     return idx >= 0 ? normalized.substring(idx + 1) : normalized;
   }
 
-  /// Creates a lossless uncompressed ZIP backup bundling manifest.json,
-  /// archive.json, arts.json, and all images inside tella_arts/.
+  static bool _hasUnsafePathSegment(String normalized) {
+    if (normalized.startsWith('/')) return true;
+    final parts = normalized.split('/');
+    for (final p in parts) {
+      if (p == '..') return true;
+    }
+    return false;
+  }
+
+  /// Creates a lossless uncompressed ZIP backup on disk inside a background
+  /// isolate, bundling manifest.json, archive.json, arts.json, and each
+  /// existing image in tella_arts/ one file at a time.
   static Future<File> exportFullZipBackup({
     List<SavedFolder>? folders,
     List<SavedMoment>? moments,
@@ -341,205 +352,269 @@ class StorageService {
     List<ArtItem>? artItems,
   }) async {
     final tempBase = await getTemporaryDirectory();
-    final stagingDir = Directory(
-      '${tempBase.path}/tella_backup_stage_${DateTime.now().microsecondsSinceEpoch}',
-    );
-    await stagingDir.create(recursive: true);
-    final zipPath =
-        '${tempBase.path}/tella_full_backup_${DateTime.now().microsecondsSinceEpoch}.zip';
+    final dataDir = await _dataDir();
+    final currentArtsDir = await artsDir();
+    final ts = DateTime.now().microsecondsSinceEpoch;
+    final stagingDirPath = '${tempBase.path}/tella_backup_stage_$ts';
+    final zipPath = '${tempBase.path}/tella_full_backup_$ts.zip';
 
-    try {
-      final dataDir = await _dataDir();
-      final currentArtsDir = await artsDir();
+    final manifestJson = jsonEncode({
+      'app': 'Tella',
+      'backupType': 'full_zip',
+      'version': 3,
+      'exportedAt': DateTime.now().toIso8601String(),
+    });
 
-      final manifestFile = File('${stagingDir.path}/manifest.json');
-      await manifestFile.writeAsString(jsonEncode({
-        'app': 'Tella',
-        'backupType': 'full_zip',
-        'version': 3,
-        'exportedAt': DateTime.now().toIso8601String(),
-      }));
-
-      final archiveFile = File('${stagingDir.path}/archive.json');
-      if (folders != null && moments != null) {
-        await archiveFile.writeAsString(jsonEncode({
-          'version': 2,
-          'folders': folders.map((f) => f.toJson()).toList(),
-          'moments': moments.map((m) => m.toJson()).toList(),
-        }));
-      } else {
-        final existingArchive = File('${dataDir.path}/archive.json');
-        if (await existingArchive.exists()) {
-          await existingArchive.copy(archiveFile.path);
-        } else {
-          await archiveFile.writeAsString(jsonEncode({
+    final String? archiveJson = (folders != null && moments != null)
+        ? jsonEncode({
             'version': 2,
-            'folders': const [],
-            'moments': const [],
-          }));
-        }
-      }
+            'folders': folders.map((f) => f.toJson()).toList(),
+            'moments': moments.map((m) => m.toJson()).toList(),
+          })
+        : null;
 
-      final artsJsonFile = File('${stagingDir.path}/arts.json');
-      if (artAlbums != null && artItems != null) {
-        await artsJsonFile.writeAsString(jsonEncode({
-          'version': 3,
-          'albums': artAlbums.map((a) => a.toJson()).toList(),
-          'items': artItems.map((i) => i.toJson()).toList(),
-        }));
-      } else {
-        final existingArts = File('${dataDir.path}/arts.json');
-        if (await existingArts.exists()) {
-          await existingArts.copy(artsJsonFile.path);
-        } else {
-          await artsJsonFile.writeAsString(jsonEncode({
+    final String? artsJson = (artAlbums != null && artItems != null)
+        ? jsonEncode({
             'version': 3,
-            'albums': const [],
-            'items': const [],
-          }));
-        }
-      }
+            'albums': artAlbums.map((a) => a.toJson()).toList(),
+            'items': artItems.map((i) => i.toJson()).toList(),
+          })
+        : null;
 
-      final encoder = ZipFileEncoder();
-      encoder.create(zipPath, level: ZipFileEncoder.store);
+    final dataDirPath = dataDir.path;
+    final artsDirPath = currentArtsDir.path;
+
+    await Isolate.run(() {
+      final stagingDir = Directory(stagingDirPath);
+      stagingDir.createSync(recursive: true);
+
       try {
-        await encoder.addFile(manifestFile, 'manifest.json', ZipFileEncoder.store);
-        await encoder.addFile(archiveFile, 'archive.json', ZipFileEncoder.store);
-        await encoder.addFile(artsJsonFile, 'arts.json', ZipFileEncoder.store);
+        final manifestFile = File('$stagingDirPath/manifest.json');
+        manifestFile.writeAsStringSync(manifestJson);
 
-        if (await currentArtsDir.exists()) {
-          await for (final entity in currentArtsDir.list()) {
-            if (entity is File) {
+        final archiveFile = File('$stagingDirPath/archive.json');
+        if (archiveJson != null) {
+          archiveFile.writeAsStringSync(archiveJson);
+        } else {
+          final existingArchive = File('$dataDirPath/archive.json');
+          if (existingArchive.existsSync()) {
+            existingArchive.copySync(archiveFile.path);
+          } else {
+            archiveFile.writeAsStringSync(jsonEncode({
+              'version': 2,
+              'folders': const [],
+              'moments': const [],
+            }));
+          }
+        }
+
+        final artsJsonFile = File('$stagingDirPath/arts.json');
+        if (artsJson != null) {
+          artsJsonFile.writeAsStringSync(artsJson);
+        } else {
+          final existingArts = File('$dataDirPath/arts.json');
+          if (existingArts.existsSync()) {
+            existingArts.copySync(artsJsonFile.path);
+          } else {
+            artsJsonFile.writeAsStringSync(jsonEncode({
+              'version': 3,
+              'albums': const [],
+              'items': const [],
+            }));
+          }
+        }
+
+        final encoder = ZipFileEncoder();
+        encoder.create(zipPath, level: ZipFileEncoder.store);
+        try {
+          encoder.addFileSync(manifestFile, 'manifest.json', ZipFileEncoder.store);
+          encoder.addFileSync(archiveFile, 'archive.json', ZipFileEncoder.store);
+          encoder.addFileSync(artsJsonFile, 'arts.json', ZipFileEncoder.store);
+
+          final artDir = Directory(artsDirPath);
+          if (artDir.existsSync()) {
+            for (final entity in artDir.listSync(followLinks: false)) {
+              if (entity is! File) continue;
+              if (!entity.existsSync()) continue;
               final name = _basename(entity.path);
-              if (name.isEmpty) continue;
-              await encoder.addFile(
+              if (name.isEmpty || name == '.' || name == '..') continue;
+              // Skip unreadable/vanished files safely without aborting backup.
+              try {
+                entity.statSync();
+              } catch (_) {
+                continue;
+              }
+              encoder.addFileSync(
                 entity,
                 'tella_arts/$name',
                 ZipFileEncoder.store,
               );
             }
           }
+        } finally {
+          encoder.closeSync();
         }
+      } catch (_) {
+        final zipFile = File(zipPath);
+        if (zipFile.existsSync()) {
+          try {
+            zipFile.deleteSync();
+          } catch (_) {}
+        }
+        rethrow;
       } finally {
-        await encoder.close();
+        if (stagingDir.existsSync()) {
+          try {
+            stagingDir.deleteSync(recursive: true);
+          } catch (_) {}
+        }
       }
+    });
 
-      return File(zipPath);
-    } catch (_) {
-      final zipFile = File(zipPath);
-      if (await zipFile.exists()) {
-        try {
-          await zipFile.delete();
-        } catch (_) {}
-      }
-      rethrow;
-    } finally {
-      if (await stagingDir.exists()) {
-        try {
-          await stagingDir.delete(recursive: true);
-        } catch (_) {}
-      }
-    }
+    return File(zipPath);
   }
 
-  /// Validates and extracts a full Tella ZIP backup, copying tella_arts/ images
-  /// into the current app documents directory and remapping every artwork's
-  /// filePath by basename so images never break across reinstalls.
+  /// Validates and extracts a full Tella ZIP backup in a background isolate
+  /// using pure streaming I/O (InputFileStream + OutputFileStream + clear()).
+  /// Remaps every artwork's filePath by basename into the current tella_arts/
+  /// directory so images survive reinstalls without breaking paths.
   static Future<ArchiveData?> restoreFullZipBackup(String zipPath) async {
     final zipFile = File(zipPath);
-    if (!await zipFile.exists()) return null;
+    if (!await zipFile.exists()) {
+      throw FileSystemException('Selected backup file was not found.', zipPath);
+    }
 
-    final input = InputFileStream(zipPath);
-    try {
-      final archive = ZipDecoder().decodeStream(input);
-      bool hasValidEntry = false;
-      String? manifestRaw;
-      String? archiveRaw;
-      String? artsRaw;
-      final currentArtsDir = await artsDir();
+    final currentArtsDir = await artsDir();
+    final artsDirPath = currentArtsDir.path;
 
-      for (final file in archive.files) {
-        if (!file.isFile) continue;
-        final normalized = file.name.replaceAll('\\', '/');
-        if (normalized == 'manifest.json') {
-          manifestRaw = utf8.decode(file.readBytes() ?? const [], allowMalformed: true);
-          hasValidEntry = true;
-        } else if (normalized == 'archive.json') {
-          archiveRaw = utf8.decode(file.readBytes() ?? const [], allowMalformed: true);
-          hasValidEntry = true;
-        } else if (normalized == 'arts.json') {
-          artsRaw = utf8.decode(file.readBytes() ?? const [], allowMalformed: true);
-          hasValidEntry = true;
-        } else if (normalized.startsWith('tella_arts/')) {
-          final baseName = _basename(normalized);
-          if (baseName.isEmpty || baseName == '.' || baseName == '..') continue;
-          final data = file.readBytes();
-          if (data == null) continue;
-          final destFile = File('${currentArtsDir.path}/$baseName');
-          await destFile.writeAsBytes(data, flush: true);
+    final extracted = await Isolate.run(() {
+      final input = InputFileStream(zipPath);
+      try {
+        final archive = ZipDecoder().decodeStream(input);
+        bool hasValidEntry = false;
+        String? manifestRaw;
+        String? archiveRaw;
+        String? artsRaw;
+        final targetDir = Directory(artsDirPath);
+        if (!targetDir.existsSync()) {
+          targetDir.createSync(recursive: true);
         }
-      }
 
-      if (!hasValidEntry) return null;
-      if (manifestRaw != null) {
-        final manifest = jsonDecode(manifestRaw);
-        if (manifest is Map<String, dynamic>) {
-          final app = manifest['app']?.toString();
-          if (app != null && app.isNotEmpty && app.toLowerCase() != 'tella') {
-            return null;
+        for (final file in archive.files) {
+          try {
+            if (!file.isFile) continue;
+            final normalized = file.name.replaceAll('\\', '/');
+            if (_hasUnsafePathSegment(normalized)) continue;
+
+            if (normalized == 'manifest.json') {
+              manifestRaw = utf8.decode(
+                file.readBytes() ?? const [],
+                allowMalformed: true,
+              );
+              hasValidEntry = true;
+            } else if (normalized == 'archive.json') {
+              archiveRaw = utf8.decode(
+                file.readBytes() ?? const [],
+                allowMalformed: true,
+              );
+              hasValidEntry = true;
+            } else if (normalized == 'arts.json') {
+              artsRaw = utf8.decode(
+                file.readBytes() ?? const [],
+                allowMalformed: true,
+              );
+              hasValidEntry = true;
+            } else if (normalized.startsWith('tella_arts/')) {
+              final baseName = _basename(normalized);
+              if (baseName.isEmpty || baseName == '.' || baseName == '..') {
+                continue;
+              }
+              final destPath = '$artsDirPath/$baseName';
+              final out = OutputFileStream(destPath);
+              try {
+                file.writeContent(out);
+              } finally {
+                out.closeSync();
+              }
+            }
+          } finally {
+            file.clear();
           }
         }
-      }
 
-      List<SavedFolder> folders = const [];
-      List<SavedMoment> moments = const [];
-      if (archiveRaw != null) {
-        final map = jsonDecode(archiveRaw) as Map<String, dynamic>;
-        folders = (map['folders'] as List<dynamic>? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(SavedFolder.fromJson)
-            .where((f) => f.id.isNotEmpty && f.name.isNotEmpty)
-            .toList();
-        moments = (map['moments'] as List<dynamic>? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(SavedMoment.fromJson)
-            .where((m) => m.id.isNotEmpty)
-            .toList();
+        return (
+          hasValidEntry: hasValidEntry,
+          manifestRaw: manifestRaw,
+          archiveRaw: archiveRaw,
+          artsRaw: artsRaw,
+        );
+      } finally {
+        input.closeSync();
       }
+    });
 
-      List<ArtAlbum> artAlbums = const [];
-      List<ArtItem> artItems = const [];
-      if (artsRaw != null) {
-        final map = jsonDecode(artsRaw) as Map<String, dynamic>;
-        artAlbums = (map['albums'] as List<dynamic>? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(ArtAlbum.fromJson)
-            .where((a) => a.id.isNotEmpty && a.name.isNotEmpty)
-            .toList();
-        artItems = (map['items'] as List<dynamic>? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(ArtItem.fromJson)
-            .where((i) => i.id.isNotEmpty)
-            .map((item) {
-              final baseName = _basename(item.filePath);
-              if (baseName.isEmpty) return item;
-              return item.copyWith(
-                filePath: '${currentArtsDir.path}/$baseName',
-              );
-            })
-            .toList();
-      }
-
-      return ArchiveData(
-        folders: folders,
-        moments: moments,
-        artAlbums: artAlbums,
-        artItems: artItems,
+    if (!extracted.hasValidEntry) {
+      throw const FormatException(
+        'Backup ZIP does not contain manifest.json, archive.json, or arts.json.',
       );
-    } catch (_) {
-      return null;
-    } finally {
-      await input.close();
     }
+
+    if (extracted.manifestRaw != null) {
+      final manifest = jsonDecode(extracted.manifestRaw!);
+      if (manifest is Map<String, dynamic>) {
+        final app = manifest['app']?.toString();
+        if (app != null && app.isNotEmpty && app.toLowerCase() != 'tella') {
+          throw FormatException('Unsupported backup app: "$app".');
+        }
+      }
+    }
+
+    List<SavedFolder> folders = const [];
+    List<SavedMoment> moments = const [];
+    if (extracted.archiveRaw != null) {
+      final map = jsonDecode(extracted.archiveRaw!) as Map<String, dynamic>;
+      folders = (map['folders'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SavedFolder.fromJson)
+          .where((f) => f.id.isNotEmpty && f.name.isNotEmpty)
+          .toList();
+      moments = (map['moments'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SavedMoment.fromJson)
+          .where((m) => m.id.isNotEmpty)
+          .toList();
+    }
+
+    List<ArtAlbum> artAlbums = const [];
+    List<ArtItem> artItems = const [];
+    if (extracted.artsRaw != null) {
+      final map = jsonDecode(extracted.artsRaw!) as Map<String, dynamic>;
+      artAlbums = (map['albums'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ArtAlbum.fromJson)
+          .where((a) => a.id.isNotEmpty && a.name.isNotEmpty)
+          .toList();
+      artItems = (map['items'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ArtItem.fromJson)
+          .where((i) => i.id.isNotEmpty)
+          .map((item) {
+            final baseName = _basename(item.filePath);
+            if (baseName.isEmpty || baseName == '.' || baseName == '..') {
+              return item;
+            }
+            return item.copyWith(
+              filePath: '$artsDirPath/$baseName',
+            );
+          })
+          .toList();
+    }
+
+    return ArchiveData(
+      folders: folders,
+      moments: moments,
+      artAlbums: artAlbums,
+      artItems: artItems,
+    );
   }
 }

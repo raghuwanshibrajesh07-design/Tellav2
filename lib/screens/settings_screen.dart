@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 
 import '../models/app_models.dart';
@@ -69,6 +70,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await widget.onUpdateSettings(widget.settings.copyWith(wallpaperPath: savedPath));
   }
 
+  void _showBackupErrorDialog(String title, Object error) {
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            error.toString(),
+            style: const TextStyle(
+              color: Color(0xFFE0DCEB),
+              fontSize: 13.5,
+              height: 1.45,
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: widget.palette.accent,
+              foregroundColor: widget.palette.onAccent,
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _exportFullZip() async {
     if (_zipExporting || _zipRestoring) return;
     setState(() => _zipExporting = true);
@@ -80,25 +114,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         artAlbums: widget.artAlbums,
         artItems: widget.artItems,
       );
-      final bytes = await tempZip.readAsBytes();
-      final savedPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Export Full Backup (.zip)',
-        fileName: 'tella_full_backup.zip',
-        type: FileType.custom,
-        allowedExtensions: ['zip'],
-        bytes: bytes,
+      final savedPath = await FileSaver.instance.saveAs(
+        name: 'tella_full_backup',
+        filePath: tempZip.path,
+        fileExtension: 'zip',
+        mimeType: MimeType.zip,
       );
-      if (savedPath != null && mounted) {
+      if (savedPath != null && savedPath.isNotEmpty && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Full lossless backup (.zip) saved')),
         );
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to export backup: $e')),
-        );
-      }
+      _showBackupErrorDialog('Export Backup Failed', e);
     } finally {
       if (tempZip != null) {
         try {
@@ -111,24 +139,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _restoreFullZip() async {
     if (_zipExporting || _zipRestoring) return;
-    final res = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['zip'],
-      allowMultiple: false,
-    );
-    if (res == null || res.files.isEmpty) return;
-    final path = res.files.first.path;
-    if (path == null) return;
-
     setState(() => _zipRestoring = true);
     try {
-      final restored = await StorageService.restoreFullZipBackup(path);
-      if (restored == null) {
+      final res = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: false,
+        allowMultiple: false,
+      );
+      if (res == null || res.files.isEmpty) return;
+      final path = res.files.first.path;
+      if (path == null || path.isEmpty) {
+        throw const FormatException('Could not access the selected file path.');
+      }
+      if (!path.toLowerCase().endsWith('.zip')) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Invalid Tella full backup (.zip) file.')),
+            const SnackBar(content: Text('Please select a valid .zip backup file.')),
           );
         }
+        return;
+      }
+
+      final restored = await StorageService.restoreFullZipBackup(path);
+      if (restored == null) {
+        _showBackupErrorDialog(
+          'Restore Backup Failed',
+          'Invalid Tella full backup (.zip) file.',
+        );
         return;
       }
 
@@ -150,11 +187,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Restore failed: $e')),
-        );
-      }
+      _showBackupErrorDialog('Restore Backup Failed', e);
     } finally {
       if (mounted) setState(() => _zipRestoring = false);
     }
@@ -268,7 +301,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Tella v3.1 • Rust Native Core',
+                  'Tella v3.1.1 • Rust Native Core',
                   style: TextStyle(color: Colors.white.withAlpha(140), fontSize: 13),
                 ),
               ],
