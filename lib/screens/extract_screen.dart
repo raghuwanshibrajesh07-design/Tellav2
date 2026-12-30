@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -18,8 +17,20 @@ class ExtractScreen extends StatefulWidget {
   final List<LibraryBook> books;
   final List<SavedFolder> folders;
   final Set<String> savedSourceSceneIds;
-  final Future<void> Function(ExtractedScene scene, String folderId, String note) onSaveScene;
+  final Future<void> Function(ExtractedScene scene, String folderId, String note)
+      onSaveScene;
+  final Future<void> Function({
+    required String folderId,
+    required String bookTag,
+    required String chapterTitle,
+    required List<SceneParagraph> paragraphs,
+    required String note,
+    String? highlightColor,
+    String? sourceSceneId,
+  }) onClipSave;
   final Future<SavedFolder> Function(String name) onCreateFolder;
+  final Future<void> Function(AppSettings updated) onUpdateSettings;
+  final Future<void> Function(ReadingProgress progress) onSaveReadingProgress;
   final VoidCallback onJumpToLibrary;
 
   const ExtractScreen({
@@ -30,7 +41,10 @@ class ExtractScreen extends StatefulWidget {
     required this.folders,
     required this.savedSourceSceneIds,
     required this.onSaveScene,
+    required this.onClipSave,
     required this.onCreateFolder,
+    required this.onUpdateSettings,
+    required this.onSaveReadingProgress,
     required this.onJumpToLibrary,
   });
 
@@ -39,17 +53,22 @@ class ExtractScreen extends StatefulWidget {
 }
 
 class _ExtractScreenState extends State<ExtractScreen> {
-  final TextEditingController _queryController = TextEditingController(text: 'Satella');
+  final TextEditingController _queryController =
+      TextEditingController(text: 'Satella');
   bool _satellaPreset = false;
   bool _dialogueOnly = false;
   bool _wholeWord = true;
-  String? _selectedBookId; // null = All Volumes
+  String? _selectedBookId;
   bool _isSearching = false;
   ExtractionResult? _result;
   List<String> _lastKeywords = const [];
   bool _lastWholeWord = true;
   final Set<String> _dismissedIds = {};
   bool _compactMode = false;
+
+  // Chapter density bar selection filter
+  String? _densityBookId;
+  int? _densityChapterFilter;
 
   @override
   void dispose() {
@@ -76,16 +95,17 @@ class _ExtractScreenState extends State<ExtractScreen> {
     final path = _resolveBookPath(scene);
     if (path.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Source book file not found in Library.')),
+        const SnackBar(content: Text('Source volume not found in library.')),
       );
       return;
     }
-
+    HapticFeedback.selectionClick();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ChapterReaderScreen(
           palette: widget.palette,
           settings: widget.settings,
+          bookId: scene.bookId,
           bookPath: path,
           bookTag: scene.bookTag,
           bookTitle: scene.bookTitle,
@@ -93,6 +113,11 @@ class _ExtractScreenState extends State<ExtractScreen> {
           initialMatchParagraphIndex: scene.matchParagraphIndex,
           keywords: _lastKeywords,
           wholeWord: _lastWholeWord,
+          folders: widget.folders,
+          onUpdateSettings: widget.onUpdateSettings,
+          onSaveReadingProgress: widget.onSaveReadingProgress,
+          onCreateFolder: widget.onCreateFolder,
+          onClipSave: widget.onClipSave,
         ),
       ),
     );
@@ -103,7 +128,7 @@ class _ExtractScreenState extends State<ExtractScreen> {
     final targetBooks = _activeBooks;
     if (targetBooks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add at least one EPUB or TXT in the Library tab first.')),
+        const SnackBar(content: Text('Import a volume in Library first.')),
       );
       return;
     }
@@ -112,22 +137,32 @@ class _ExtractScreenState extends State<ExtractScreen> {
         ? widget.settings.satellaPreset
         : _queryController.text.trim();
 
-    final keywords = rawQuery
-        .split(',')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-
-    if (keywords.isEmpty) {
+    if (rawQuery.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a character name or keyword to search.')),
+        const SnackBar(content: Text('Enter a query to search.')),
       );
       return;
     }
 
+    final hasOps = rawQuery.contains('"') ||
+        rawQuery.startsWith('-') ||
+        rawQuery.contains(' -') ||
+        RegExp(r'(?:^|\s)~\d+(?:\s|$)').hasMatch(rawQuery) ||
+        RegExp(r'(?:^|\s)(?:AND|OR)(?:\s|$)', caseSensitive: false)
+            .hasMatch(rawQuery);
+
+    final keywords = hasOps
+        ? <String>[rawQuery]
+        : rawQuery
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+
     setState(() {
       _isSearching = true;
       _dismissedIds.clear();
+      _densityChapterFilter = null;
       _lastKeywords = keywords;
       _lastWholeWord = _wholeWord;
     });
@@ -135,6 +170,7 @@ class _ExtractScreenState extends State<ExtractScreen> {
     final res = await RustBridge.extract(
       books: targetBooks,
       keywords: keywords,
+      query: rawQuery,
       dialogueOnly: _dialogueOnly,
       wholeWord: _wholeWord,
       contextParagraphs: widget.settings.contextParagraphs,
@@ -144,11 +180,19 @@ class _ExtractScreenState extends State<ExtractScreen> {
     setState(() {
       _result = res;
       _isSearching = false;
+      if (res.chapterDensity.isNotEmpty) {
+        final bookIds = res.chapterDensity.map((d) => d.bookId).toSet();
+        if (_densityBookId == null || !bookIds.contains(_densityBookId)) {
+          _densityBookId = res.chapterDensity.first.bookId;
+        }
+      } else {
+        _densityBookId = null;
+      }
     });
 
     if (!res.ok && res.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Engine error: ${res.error}')),
+        SnackBar(content: Text('Search error: ${res.error}')),
       );
     }
   }
@@ -161,9 +205,11 @@ class _ExtractScreenState extends State<ExtractScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF161320),
+      backgroundColor: TellaTokens.surfaceElevated,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(TellaTokens.rSheet),
+        ),
       ),
       builder: (ctx) {
         return StatefulBuilder(
@@ -173,7 +219,7 @@ class _ExtractScreenState extends State<ExtractScreen> {
               padding: EdgeInsets.only(
                 left: 20,
                 right: 20,
-                top: 16,
+                top: 14,
                 bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
               ),
               child: Column(
@@ -182,10 +228,10 @@ class _ExtractScreenState extends State<ExtractScreen> {
                 children: [
                   Center(
                     child: Container(
-                      width: 38,
-                      height: 4,
+                      width: 34,
+                      height: 3.5,
                       decoration: BoxDecoration(
-                        color: Colors.white.withAlpha(45),
+                        color: Colors.white.withAlpha(42),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -193,7 +239,13 @@ class _ExtractScreenState extends State<ExtractScreen> {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      TagPill(text: scene.bookTag, palette: widget.palette),
+                      Text(
+                        '${scene.bookTag} · CH ${scene.chapterIndex + 1}',
+                        style: TellaType.mono(
+                          size: 11,
+                          color: widget.palette.accent,
+                        ),
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -201,9 +253,9 @@ class _ExtractScreenState extends State<ExtractScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFFF3F0FA),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
+                            color: TellaTokens.textPrimary,
+                            fontWeight: FontWeight.w500,
+                            fontSize: 13.5,
                           ),
                         ),
                       ),
@@ -212,52 +264,35 @@ class _ExtractScreenState extends State<ExtractScreen> {
                   const SizedBox(height: 14),
                   TextField(
                     controller: noteController,
-                    style: const TextStyle(color: Color(0xFFF3F0FA), fontSize: 13.5),
-                    decoration: InputDecoration(
-                      hintText: 'Optional note (e.g. Shadow Garden moment...)',
-                      hintStyle: TextStyle(color: Colors.white.withAlpha(90)),
-                      filled: true,
-                      fillColor: Colors.white.withAlpha(12),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Colors.white.withAlpha(20)),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Colors.white.withAlpha(20)),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: widget.palette.accent),
-                      ),
+                    style: const TextStyle(
+                      color: TellaTokens.textPrimary,
+                      fontSize: 13.5,
+                    ),
+                    decoration: const InputDecoration(
+                      hintText: 'Note (optional)',
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         'SAVE TO FOLDER',
-                        style: TextStyle(
-                          color: Colors.white.withAlpha(135),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.1,
+                        style: TellaType.mono(
+                          size: 10.5,
+                          color: TellaTokens.textMuted,
+                          letterSpacing: 0.9,
                         ),
                       ),
-                      TextButton.icon(
-                        onPressed: () {
-                          setSheetState(() => creatingFolder = !creatingFolder);
-                        },
-                        icon: Icon(
-                          creatingFolder ? Icons.close : Icons.create_new_folder_outlined,
-                          size: 16,
-                          color: widget.palette.accent,
-                        ),
-                        label: Text(
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () =>
+                            setSheetState(() => creatingFolder = !creatingFolder),
+                        child: Text(
                           creatingFolder ? 'Cancel' : 'New Folder',
-                          style: TextStyle(color: widget.palette.accent, fontSize: 12.5),
+                          style: TextStyle(
+                            color: widget.palette.accent,
+                            fontSize: 12.5,
+                          ),
                         ),
                       ),
                     ],
@@ -269,17 +304,12 @@ class _ExtractScreenState extends State<ExtractScreen> {
                           child: TextField(
                             controller: newFolderController,
                             autofocus: true,
-                            style: const TextStyle(color: Color(0xFFF3F0FA), fontSize: 14),
-                            decoration: InputDecoration(
-                              hintText: 'Folder name (e.g. Tella in Arc 2)',
-                              hintStyle: TextStyle(color: Colors.white.withAlpha(90)),
-                              filled: true,
-                              fillColor: Colors.white.withAlpha(12),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: widget.palette.accent),
-                              ),
+                            style: const TextStyle(
+                              color: TellaTokens.textPrimary,
+                              fontSize: 13.5,
+                            ),
+                            decoration: const InputDecoration(
+                              hintText: 'Folder name',
                             ),
                           ),
                         ),
@@ -288,17 +318,26 @@ class _ExtractScreenState extends State<ExtractScreen> {
                           style: FilledButton.styleFrom(
                             backgroundColor: widget.palette.accent,
                             foregroundColor: widget.palette.onAccent,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                TellaTokens.rControl,
+                              ),
+                            ),
                           ),
                           onPressed: () async {
                             final name = newFolderController.text.trim();
                             if (name.isEmpty) return;
                             final folder = await widget.onCreateFolder(name);
-                            await widget.onSaveScene(scene, folder.id, noteController.text.trim());
+                            await widget.onSaveScene(
+                              scene,
+                              folder.id,
+                              noteController.text.trim(),
+                            );
+                            HapticFeedback.selectionClick();
                             if (!ctx.mounted) return;
                             Navigator.pop(ctx);
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Saved to "${folder.name}"')),
+                              SnackBar(content: Text('Saved to ${folder.name}')),
                             );
                           },
                           child: const Text('Save'),
@@ -312,174 +351,46 @@ class _ExtractScreenState extends State<ExtractScreen> {
                     child: ListView.separated(
                       shrinkWrap: true,
                       itemCount: currentFolders.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      separatorBuilder: (_, __) => const Divider(height: 1),
                       itemBuilder: (_, idx) {
                         final folder = currentFolders[idx];
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(14),
+                        return ListTile(
+                          dense: true,
+                          contentPadding:
+                              const EdgeInsets.symmetric(horizontal: 4),
+                          leading: Icon(
+                            Icons.folder_outlined,
+                            color: widget.palette.accent,
+                            size: 18,
+                          ),
+                          title: Text(
+                            folder.name,
+                            style: const TextStyle(
+                              color: TellaTokens.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: TellaTokens.textMuted,
+                          ),
                           onTap: () async {
-                            await widget.onSaveScene(scene, folder.id, noteController.text.trim());
+                            await widget.onSaveScene(
+                              scene,
+                              folder.id,
+                              noteController.text.trim(),
+                            );
+                            HapticFeedback.selectionClick();
                             if (!ctx.mounted) return;
                             Navigator.pop(ctx);
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Saved to "${folder.name}"')),
+                              SnackBar(content: Text('Saved to ${folder.name}')),
                             );
                           },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withAlpha(10),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.white.withAlpha(18)),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.folder_outlined, color: widget.palette.accent, size: 20),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    folder.name,
-                                    style: const TextStyle(
-                                      color: Color(0xFFF3F0FA),
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                                Icon(Icons.arrow_forward_ios_rounded,
-                                    size: 13, color: Colors.white.withAlpha(90)),
-                              ],
-                            ),
-                          ),
                         );
                       },
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _openReaderSheet(ExtractedScene scene) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF14111D),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.72,
-          minChildSize: 0.45,
-          maxChildSize: 0.92,
-          builder: (_, scrollCtrl) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withAlpha(45),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      TagPill(text: scene.bookTag, palette: widget.palette),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${scene.hitCount} ${scene.hitCount == 1 ? "hit" : "hits"}',
-                        style: TextStyle(color: Colors.white.withAlpha(130), fontSize: 12.5),
-                      ),
-                      const Spacer(),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _openChapterReader(scene);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: widget.palette.accentSoft.withAlpha(205),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: widget.palette.accent.withAlpha(90)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.menu_book_rounded, size: 14, color: widget.palette.accent),
-                              const SizedBox(width: 5),
-                              Text(
-                                'Open Chapter',
-                                style: TextStyle(
-                                  color: widget.palette.accent,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      GlassIconBtn(
-                        icon: Icons.bookmark_add_outlined,
-                        iconColor: widget.palette.accent,
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _showFolderPicker(scene);
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      GlassIconBtn(
-                        icon: Icons.copy_rounded,
-                        onTap: () {
-                          Clipboard.setData(ClipboardData(text: scene.plainText()));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Scene copied to clipboard')),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Expanded(
-                    child: SelectionArea(
-                      child: ListView(
-                        controller: scrollCtrl,
-                        children: [
-                          Text(
-                            scene.chapterTitle,
-                            style: const TextStyle(
-                              color: Color(0xFFF6F4FC),
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              height: 1.3,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          ...scene.paragraphs.map(
-                            (p) => HighlightedParagraph(
-                              paragraph: p,
-                              palette: widget.palette,
-                              fontSize: 15.5,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                 ],
@@ -495,40 +406,51 @@ class _ExtractScreenState extends State<ExtractScreen> {
     final visible = _visibleScenes;
     if (visible.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Run a search first to export scenes.')),
+        const SnackBar(content: Text('Run a search first to export.')),
       );
       return;
     }
 
-    final queryLabel = _satellaPreset ? 'Satella Preset' : _queryController.text.trim();
+    final queryLabel =
+        _satellaPreset ? 'Satella Preset' : _queryController.text.trim();
     final content = StorageService.formatScenesAsText(queryLabel, visible);
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF161320),
+      backgroundColor: TellaTokens.surfaceElevated,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(TellaTokens.rSheet),
+        ),
       ),
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          MediaQuery.of(ctx).padding.bottom + 20,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Export ${visible.length} Scenes',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              'Export ${visible.length} excerpts',
+              style: TellaType.header(size: 16),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.save_alt_rounded, color: widget.palette.accent),
-              title: const Text('Save as .txt File'),
-              subtitle: Text('Save compiled scenes to your phone',
-                  style: TextStyle(color: Colors.white.withAlpha(120), fontSize: 12)),
+              leading: Icon(
+                Icons.save_alt_rounded,
+                size: 19,
+                color: widget.palette.accent,
+              ),
+              title: const Text('Save as .txt'),
               onTap: () async {
                 Navigator.pop(ctx);
-                final safe = queryLabel.replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_');
+                final safe =
+                    queryLabel.replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_');
                 final savedPath = await FilePicker.platform.saveFile(
                   dialogTitle: 'Save Extracted Scenes',
                   fileName: 'tella_${safe.isEmpty ? "extract" : safe}.txt',
@@ -538,20 +460,25 @@ class _ExtractScreenState extends State<ExtractScreen> {
                 );
                 if (savedPath != null && mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Exported .txt file')),
+                    const SnackBar(content: Text('Exported .txt')),
                   );
                 }
               },
             ),
+            const Divider(height: 1),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.copy_all_rounded, color: widget.palette.accent),
-              title: const Text('Copy All to Clipboard'),
+              leading: Icon(
+                Icons.copy_all_rounded,
+                size: 19,
+                color: widget.palette.accent,
+              ),
+              title: const Text('Copy all to clipboard'),
               onTap: () {
                 Navigator.pop(ctx);
                 Clipboard.setData(ClipboardData(text: content));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Copied all extracted scenes')),
+                  const SnackBar(content: Text('Copied all excerpts')),
                 );
               },
             ),
@@ -567,50 +494,70 @@ class _ExtractScreenState extends State<ExtractScreen> {
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF161320),
+      backgroundColor: TellaTokens.surfaceElevated,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(TellaTokens.rSheet),
+        ),
       ),
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          MediaQuery.of(ctx).padding.bottom + 20,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Filter by Volume', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 12),
+            Text('Volume', style: TellaType.header(size: 16)),
+            const SizedBox(height: 10),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 300),
+              constraints: const BoxConstraints(maxHeight: 280),
               child: ListView(
                 shrinkWrap: true,
                 children: [
                   ListTile(
+                    dense: true,
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(
-                      _selectedBookId == null ? Icons.radio_button_checked : Icons.radio_button_off,
+                      _selectedBookId == null
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      size: 18,
                       color: widget.palette.accent,
                     ),
-                    title: Text('All Volumes (${enabled.length})'),
+                    title: Text('All volumes (${enabled.length})'),
                     onTap: () {
                       setState(() => _selectedBookId = null);
                       Navigator.pop(ctx);
                       if (_result != null) _runSearch();
                     },
                   ),
-                  ...enabled.map((b) => ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          _selectedBookId == b.id ? Icons.radio_button_checked : Icons.radio_button_off,
-                          color: widget.palette.accent,
-                        ),
-                        title: Text('[${b.tag}] ${b.title}',
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
-                        onTap: () {
-                          setState(() => _selectedBookId = b.id);
-                          Navigator.pop(ctx);
-                          if (_result != null) _runSearch();
-                        },
-                      )),
+                  ...enabled.map(
+                    (b) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        _selectedBookId == b.id
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        size: 18,
+                        color: widget.palette.accent,
+                      ),
+                      title: Text(
+                        '${b.tag} · ${b.title}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () {
+                        setState(() => _selectedBookId = b.id);
+                        Navigator.pop(ctx);
+                        if (_result != null) _runSearch();
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -622,15 +569,31 @@ class _ExtractScreenState extends State<ExtractScreen> {
 
   List<ExtractedScene> get _visibleScenes {
     if (_result == null) return const [];
-    return _result!.scenes.where((s) => !_dismissedIds.contains(s.id)).toList();
+    return _result!.scenes.where((s) {
+      if (_dismissedIds.contains(s.id)) return false;
+      if (_densityChapterFilter != null && _densityBookId != null) {
+        if (s.bookId != _densityBookId ||
+            s.chapterIndex != _densityChapterFilter) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
   }
 
   String get _volumeChipLabel {
-    if (_selectedBookId == null) return 'All Volumes';
+    if (_selectedBookId == null) return 'All';
     for (final b in widget.books) {
       if (b.id == _selectedBookId) return b.tag;
     }
-    return 'All Volumes';
+    return 'All';
+  }
+
+  List<ChapterDensityBin> get _activeDensityBins {
+    final res = _result;
+    if (res == null || res.chapterDensity.isEmpty) return const [];
+    if (_densityBookId == null) return const [];
+    return res.chapterDensity.where((d) => d.bookId == _densityBookId).toList();
   }
 
   Widget _buildFilterChip({
@@ -640,24 +603,205 @@ class _ExtractScreenState extends State<ExtractScreen> {
   }) {
     final p = widget.palette;
     return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
-          color: active ? p.accentSoft.withAlpha(235) : Colors.white.withAlpha(14),
-          borderRadius: BorderRadius.circular(11),
+          color: active ? p.accentSoft : TellaTokens.surfaceInteractive,
+          borderRadius: BorderRadius.circular(TellaTokens.rControl),
           border: Border.all(
-            color: active ? p.accent.withAlpha(150) : Colors.white.withAlpha(22),
+            color: active
+                ? p.accent.withAlpha(135)
+                : TellaTokens.hairline,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: active ? p.accent : const Color(0xFFD5D0E2),
-            fontSize: 12.5,
-            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            color: active ? p.accent : TellaTokens.textSecondary,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDensityBar(TellaAccent p) {
+    final res = _result;
+    if (res == null || res.chapterDensity.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final bookOrder = <String, String>{};
+    for (final bin in res.chapterDensity) {
+      bookOrder.putIfAbsent(bin.bookId, () => bin.bookTag);
+    }
+
+    final bins = _activeDensityBins;
+    if (bins.isEmpty) return const SizedBox.shrink();
+
+    final maxCount = bins.fold<int>(
+      1,
+      (prev, b) => b.matchCount > prev ? b.matchCount : prev,
+    );
+
+    ChapterDensityBin? selectedBin;
+    if (_densityChapterFilter != null) {
+      for (final b in bins) {
+        if (b.chapterIndex == _densityChapterFilter) {
+          selectedBin = b;
+          break;
+        }
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        decoration: BoxDecoration(
+          color: TellaTokens.surfaceElevated,
+          borderRadius: BorderRadius.circular(TellaTokens.rControl),
+          border: Border.all(color: TellaTokens.hairline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (bookOrder.length > 1)
+                  Expanded(
+                    child: SizedBox(
+                      height: 20,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: bookOrder.entries.map((entry) {
+                          final active = entry.key == _densityBookId;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _densityBookId = entry.key;
+                                  _densityChapterFilter = null;
+                                });
+                              },
+                              child: Text(
+                                entry.value,
+                                style: TellaType.mono(
+                                  size: 10.5,
+                                  color: active
+                                      ? p.accent
+                                      : TellaTokens.textMuted,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    'DENSITY · ${bins.length} CH',
+                    style: TellaType.mono(
+                      size: 10,
+                      color: TellaTokens.textMuted,
+                      letterSpacing: 0.7,
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                if (selectedBin != null) ...[
+                  Text(
+                    'CH ${selectedBin.chapterIndex + 1} · ${selectedBin.matchCount}',
+                    style: TellaType.mono(size: 10.5, color: p.accent),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () => setState(() => _densityChapterFilter = null),
+                    child: Text(
+                      'Reset',
+                      style: TellaType.mono(
+                        size: 10.5,
+                        color: TellaTokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 24,
+              child: LayoutBuilder(
+                builder: (ctx, constraints) {
+                  final count = bins.length;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (details) {
+                      final ratio = (details.localPosition.dx /
+                              constraints.maxWidth)
+                          .clamp(0.0, 0.9999);
+                      final idx = (ratio * count).floor();
+                      final tapped = bins[idx];
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        if (_densityChapterFilter == tapped.chapterIndex) {
+                          _densityChapterFilter = null;
+                        } else {
+                          _densityChapterFilter = tapped.chapterIndex;
+                        }
+                      });
+                    },
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: bins.map((bin) {
+                        final isSelected =
+                            _densityChapterFilter == bin.chapterIndex;
+                        final hasHits = bin.matchCount > 0;
+                        final heightFactor = hasHits
+                            ? (0.28 + 0.72 * (bin.matchCount / maxCount))
+                                .clamp(0.28, 1.0)
+                            : 0.14;
+                        final barColor = isSelected
+                            ? p.accent
+                            : (hasHits
+                                ? p.accent.withAlpha(
+                                    (95 + 140 * (bin.matchCount / maxCount))
+                                        .round()
+                                        .clamp(95, 235),
+                                  )
+                                : Colors.white.withAlpha(22));
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 0.7),
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: FractionallySizedBox(
+                                heightFactor: heightFactor,
+                                widthFactor: 1.0,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: barColor,
+                                    borderRadius: BorderRadius.circular(1),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -672,112 +816,94 @@ class _ExtractScreenState extends State<ExtractScreen> {
       bottom: false,
       child: Column(
         children: [
-          // Top Header
+          // Editorial Header
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+            padding: const EdgeInsets.fromLTRB(16, 14, 10, 10),
             child: Row(
               children: [
-                const Text(
-                  'TELLA',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.4,
-                    color: Color(0xFFF6F4FC),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: p.accentSoft.withAlpha(210),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: p.accent.withAlpha(55)),
-                  ),
-                  child: Text(
-                    'RUST CORE',
-                    style: TextStyle(
-                      color: p.accent,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.9,
-                    ),
-                  ),
-                ),
+                Text('Extract', style: TellaType.header(size: 24)),
                 const Spacer(),
-                IconButton(
-                  tooltip: _compactMode ? 'Expanded cards' : 'Compact cards',
-                  onPressed: () => setState(() => _compactMode = !_compactMode),
-                  icon: Icon(
-                    _compactMode ? Icons.view_agenda_outlined : Icons.view_stream_outlined,
-                    color: const Color(0xFFD5D0E2),
-                    size: 21,
-                  ),
+                GlassIconBtn(
+                  tooltip: _compactMode ? 'Expanded view' : 'Compact view',
+                  icon: _compactMode
+                      ? Icons.view_agenda_outlined
+                      : Icons.view_stream_outlined,
+                  onTap: () => setState(() => _compactMode = !_compactMode),
                 ),
-                IconButton(
-                  tooltip: 'Export results',
-                  onPressed: _exportCurrentResults,
-                  icon: const Icon(
-                    Icons.ios_share_rounded,
-                    color: Color(0xFFD5D0E2),
-                    size: 20,
-                  ),
+                const SizedBox(width: 4),
+                GlassIconBtn(
+                  tooltip: 'Export',
+                  icon: Icons.ios_share_rounded,
+                  onTap: _exportCurrentResults,
                 ),
               ],
             ),
           ),
 
-          // Search Bar
+          // Precision Search Input
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Container(
-              padding: const EdgeInsets.fromLTRB(14, 5, 6, 5),
+              padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
               decoration: BoxDecoration(
-                color: p.cardBase.withAlpha(205),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withAlpha(26)),
+                color: TellaTokens.surfaceElevated,
+                borderRadius: BorderRadius.circular(TellaTokens.rControl),
+                border: Border.all(color: TellaTokens.hairlineStrong),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.search_rounded, color: Colors.white.withAlpha(115), size: 20),
-                  const SizedBox(width: 10),
+                  const Icon(
+                    Icons.search_rounded,
+                    color: TellaTokens.textMuted,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: _queryController,
                       enabled: !_satellaPreset,
                       textInputAction: TextInputAction.search,
                       onSubmitted: (_) => _runSearch(),
-                      style: const TextStyle(color: Color(0xFFF5F3FA), fontSize: 15),
+                      style: const TextStyle(
+                        color: TellaTokens.textPrimary,
+                        fontSize: 14,
+                      ),
                       decoration: InputDecoration(
                         hintText: _satellaPreset
-                            ? 'Satella Preset Active'
-                            : 'Character or keyword (comma for multiple)',
+                            ? 'Preset active'
+                            : 'Phrase, AND/OR, -exclude, ~N',
                         hintStyle: TextStyle(
-                          color: _satellaPreset ? p.accent.withAlpha(190) : Colors.white.withAlpha(90),
-                          fontSize: 14,
+                          color: _satellaPreset
+                              ? p.accent.withAlpha(180)
+                              : TellaTokens.textMuted,
+                          fontSize: 13,
                         ),
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
                         isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
                   SizedBox(
-                    height: 38,
+                    height: 34,
                     child: FilledButton(
                       onPressed: _isSearching ? null : _runSearch,
                       style: FilledButton.styleFrom(
                         backgroundColor: p.accent,
                         foregroundColor: p.onAccent,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                       ),
                       child: _isSearching
                           ? SizedBox(
-                              width: 15,
-                              height: 15,
+                              width: 14,
+                              height: 14,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
                                 color: p.onAccent,
@@ -785,7 +911,10 @@ class _ExtractScreenState extends State<ExtractScreen> {
                             )
                           : const Text(
                               'Find',
-                              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
                             ),
                     ),
                   ),
@@ -794,42 +923,42 @@ class _ExtractScreenState extends State<ExtractScreen> {
             ),
           ),
 
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
-          // Filter Chips Row
+          // Filter Chips
           SizedBox(
-            height: 36,
+            height: 32,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
                 _buildFilterChip(
-                  label: 'Satella Preset',
+                  label: 'Preset',
                   active: _satellaPreset,
                   onTap: () {
                     setState(() => _satellaPreset = !_satellaPreset);
                     if (widget.books.isNotEmpty) _runSearch();
                   },
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 _buildFilterChip(
-                  label: 'Dialogue Only',
+                  label: 'Dialogue',
                   active: _dialogueOnly,
                   onTap: () {
                     setState(() => _dialogueOnly = !_dialogueOnly);
                     if (_result != null) _runSearch();
                   },
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 _buildFilterChip(
-                  label: 'Whole Word',
+                  label: 'Whole word',
                   active: _wholeWord,
                   onTap: () {
                     setState(() => _wholeWord = !_wholeWord);
                     if (_result != null) _runSearch();
                   },
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 _buildFilterChip(
                   label: _volumeChipLabel,
                   active: _selectedBookId != null,
@@ -839,51 +968,53 @@ class _ExtractScreenState extends State<ExtractScreen> {
             ),
           ),
 
-          // Stats Row
+          // Chapter Occurrence Density Bar
+          if (_result != null) _buildDensityBar(p),
+
+          // Minimal Monospace Telemetry Line
           if (_result != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
               child: Row(
                 children: [
                   Text(
-                    '${scenes.length} scenes • ${_result!.totalMentions} mentions',
-                    style: TextStyle(
-                      color: Colors.white.withAlpha(145),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
+                    '${scenes.length} scenes · ${_result!.totalMentions} hits',
+                    style: TellaType.mono(
+                      size: 11,
+                      color: TellaTokens.textMuted,
                     ),
                   ),
                   const Spacer(),
-                  Icon(Icons.bolt_rounded, size: 14, color: p.accent),
-                  const SizedBox(width: 2),
                   Text(
-                    '${_result!.totalChapters} ch • ${_result!.elapsedMs.toStringAsFixed(1)} ms',
-                    style: TextStyle(
-                      color: Colors.white.withAlpha(145),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
+                    '${_result!.totalChapters} ch · ${_result!.elapsedMs.toStringAsFixed(1)} ms',
+                    style: TellaType.mono(
+                      size: 11,
+                      color: TellaTokens.textMuted,
                     ),
                   ),
                 ],
               ),
             )
           else
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
 
-          // Results / Empty State
+          // Results / Empty States
           Expanded(
             child: widget.books.isEmpty
                 ? _buildEmptyLibraryPrompt(p)
                 : _result == null
-                    ? _buildReadyPrompt(p)
+                    ? _buildReadyPrompt()
                     : scenes.isEmpty
                         ? _buildNoMatchesPrompt()
-                        : ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 104),
                             itemCount: scenes.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
                             itemBuilder: (context, index) {
                               final scene = scenes[index];
-                              final isSaved = widget.savedSourceSceneIds.contains(scene.id);
+                              final isSaved = widget.savedSourceSceneIds
+                                  .contains(scene.id);
                               return _buildSceneCard(scene, isSaved, p);
                             },
                           ),
@@ -898,19 +1029,19 @@ class _ExtractScreenState extends State<ExtractScreen> {
         ? scene.paragraphs.where((para) => para.isHit).toList()
         : scene.paragraphs;
 
-    return _SelectableSceneCard(
+    return _ExtractExcerptCard(
       key: ValueKey('extract_card_${scene.id}'),
       scene: scene,
       paragraphs: parasToShow,
       isSaved: isSaved,
       palette: p,
-      onOpenReader: () => _openReaderSheet(scene),
+      useSerif: widget.settings.readerUseSerif,
       onReadInChapter: () => _openChapterReader(scene),
       onSaveToFolder: () => _showFolderPicker(scene),
       onCopyAll: () {
         Clipboard.setData(ClipboardData(text: scene.plainText()));
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Copied to clipboard')),
+          const SnackBar(content: Text('Copied')),
         );
       },
       onDismissScene: () => setState(() => _dismissedIds.add(scene.id)),
@@ -920,32 +1051,44 @@ class _ExtractScreenState extends State<ExtractScreen> {
   Widget _buildEmptyLibraryPrompt(TellaAccent p) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 34),
+        padding: const EdgeInsets.symmetric(horizontal: 36),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.auto_stories_outlined, size: 42, color: p.accent.withAlpha(185)),
-            const SizedBox(height: 14),
+            const Icon(
+              Icons.auto_stories_outlined,
+              size: 32,
+              color: TellaTokens.textMuted,
+            ),
+            const SizedBox(height: 12),
             const Text(
-              'Your Library is empty',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              'Library is empty',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
+                color: TellaTokens.textPrimary,
+              ),
             ),
             const SizedBox(height: 6),
-            Text(
-              'Import EPUB, TXT, or HTML novel volumes to start scanning with the Rust core.',
+            const Text(
+              'Import EPUB, TXT, or HTML volumes to search.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withAlpha(140), fontSize: 13.5, height: 1.45),
+              style: TextStyle(
+                color: TellaTokens.textSecondary,
+                fontSize: 13,
+              ),
             ),
-            const SizedBox(height: 18),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: p.accent,
-                foregroundColor: p.onAccent,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: p.accent,
+                side: BorderSide(color: p.accent.withAlpha(110)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(TellaTokens.rControl),
+                ),
               ),
               onPressed: widget.onJumpToLibrary,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Open Library', style: TextStyle(fontWeight: FontWeight.w700)),
+              child: const Text('Open Library'),
             ),
           ],
         ),
@@ -953,7 +1096,7 @@ class _ExtractScreenState extends State<ExtractScreen> {
     );
   }
 
-  Widget _buildReadyPrompt(TellaAccent p) {
+  Widget _buildReadyPrompt() {
     final enabledCount = widget.books.where((b) => b.enabled).length;
     return Center(
       child: Padding(
@@ -961,17 +1104,23 @@ class _ExtractScreenState extends State<ExtractScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.bolt_rounded, size: 40, color: p.accent.withAlpha(190)),
-            const SizedBox(height: 12),
             Text(
-              '$enabledCount ${enabledCount == 1 ? "volume" : "volumes"} ready',
-              style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+              '$enabledCount ${enabledCount == 1 ? "VOLUME" : "VOLUMES"} INDEXED',
+              style: TellaType.mono(
+                size: 11,
+                color: TellaTokens.textMuted,
+                letterSpacing: 0.9,
+              ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Tap Find or toggle Satella Preset. Swipe right or tap the bookmark icon on any scene to file it straight into a folder.',
+            const SizedBox(height: 10),
+            const Text(
+              'Use "exact phrase", -exclude, AND, OR, or term ~10 partner.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withAlpha(140), fontSize: 13.5, height: 1.45),
+              style: TextStyle(
+                color: TellaTokens.textSecondary,
+                fontSize: 13,
+                height: 1.45,
+              ),
             ),
           ],
         ),
@@ -986,17 +1135,22 @@ class _ExtractScreenState extends State<ExtractScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.search_off_rounded, size: 40, color: Colors.white.withAlpha(110)),
-            const SizedBox(height: 12),
             const Text(
-              'No matching scenes found',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              'No matches',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: TellaTokens.textPrimary,
+              ),
             ),
             const SizedBox(height: 6),
-            Text(
-              'Try disabling Dialogue Only or Whole Word, or check that your volumes are toggled on in Library.',
+            const Text(
+              'Adjust query operators, filters, or active volumes.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withAlpha(130), fontSize: 13.5, height: 1.45),
+              style: TextStyle(
+                color: TellaTokens.textSecondary,
+                fontSize: 13,
+              ),
             ),
           ],
         ),
@@ -1005,24 +1159,24 @@ class _ExtractScreenState extends State<ExtractScreen> {
   }
 }
 
-class _SelectableSceneCard extends StatefulWidget {
+class _ExtractExcerptCard extends StatefulWidget {
   final ExtractedScene scene;
   final List<SceneParagraph> paragraphs;
   final bool isSaved;
   final TellaAccent palette;
-  final VoidCallback onOpenReader;
+  final bool useSerif;
   final VoidCallback onReadInChapter;
   final VoidCallback onSaveToFolder;
   final VoidCallback onCopyAll;
   final VoidCallback onDismissScene;
 
-  const _SelectableSceneCard({
+  const _ExtractExcerptCard({
     super.key,
     required this.scene,
     required this.paragraphs,
     required this.isSaved,
     required this.palette,
-    required this.onOpenReader,
+    required this.useSerif,
     required this.onReadInChapter,
     required this.onSaveToFolder,
     required this.onCopyAll,
@@ -1030,10 +1184,10 @@ class _SelectableSceneCard extends StatefulWidget {
   });
 
   @override
-  State<_SelectableSceneCard> createState() => _SelectableSceneCardState();
+  State<_ExtractExcerptCard> createState() => _ExtractExcerptCardState();
 }
 
-class _SelectableSceneCardState extends State<_SelectableSceneCard> {
+class _ExtractExcerptCardState extends State<_ExtractExcerptCard> {
   bool _hasSelection = false;
 
   @override
@@ -1041,165 +1195,142 @@ class _SelectableSceneCardState extends State<_SelectableSceneCard> {
     final p = widget.palette;
     final scene = widget.scene;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Dismissible(
-        key: ValueKey('extract_${scene.id}'),
-        direction: _hasSelection
-            ? DismissDirection.none
-            : DismissDirection.startToEnd,
-        confirmDismiss: (_) async {
-          widget.onSaveToFolder();
-          return false;
-        },
-        background: Container(
-          alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.only(left: 20),
-          decoration: BoxDecoration(
-            color: p.accentSoft.withAlpha(200),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: p.accent.withAlpha(90)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.folder_copy_outlined, color: p.accent, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                'Save to Folder',
-                style: TextStyle(color: p.accent, fontWeight: FontWeight.w600),
-              ),
-            ],
+    return Dismissible(
+      key: ValueKey('extract_${scene.id}'),
+      direction:
+          _hasSelection ? DismissDirection.none : DismissDirection.startToEnd,
+      confirmDismiss: (_) async {
+        widget.onSaveToFolder();
+        return false;
+      },
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 18),
+        decoration: BoxDecoration(
+          color: p.accentSoft,
+          borderRadius: BorderRadius.circular(TellaTokens.rCard),
+          border: Border.all(color: p.accent.withAlpha(80)),
+        ),
+        child: Text(
+          'Save to folder',
+          style: TextStyle(
+            color: p.accent,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w500,
           ),
         ),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-          decoration: BoxDecoration(
-            color: p.cardBase.withAlpha(205),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withAlpha(22)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: widget.onOpenReader,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            TagPill(text: scene.bookTag, palette: p),
-                            const SizedBox(width: 9),
-                            Flexible(
-                              child: Text(
-                                '${scene.hitCount} ${scene.hitCount == 1 ? "hit" : "hits"}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white.withAlpha(125),
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        decoration: BoxDecoration(
+          color: TellaTokens.surfaceElevated,
+          borderRadius: BorderRadius.circular(TellaTokens.rCard),
+          border: Border.all(color: TellaTokens.hairline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Crisp monospace header
+            Row(
+              children: [
+                Text(
+                  '${scene.bookTag} · CH ${scene.chapterIndex + 1} · ¶ ${scene.matchParagraphIndex + 1}',
+                  style: TellaType.mono(
+                    size: 10.5,
+                    color: p.accent,
+                    letterSpacing: 0.35,
                   ),
-                  const SizedBox(width: 6),
-                  GlassIconBtn(
-                    tooltip: 'Open reader',
-                    icon: Icons.open_in_full_rounded,
-                    onTap: widget.onOpenReader,
-                  ),
-                  const SizedBox(width: 7),
-                  GlassIconBtn(
-                    tooltip: 'Save to folder',
-                    icon: widget.isSaved
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    iconColor:
-                        widget.isSaved ? p.accent : const Color(0xFFC8C2D6),
-                    bgColor: widget.isSaved ? p.accentSoft.withAlpha(200) : null,
-                    onTap: widget.onSaveToFolder,
-                  ),
-                  const SizedBox(width: 7),
-                  GlassIconBtn(
-                    tooltip: 'Copy scene',
-                    icon: Icons.copy_rounded,
-                    onTap: widget.onCopyAll,
-                  ),
-                  const SizedBox(width: 7),
-                  GlassIconBtn(
-                    tooltip: 'Hide scene',
-                    icon: Icons.close_rounded,
-                    onTap: widget.onDismissScene,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              SelectionArea(
-                onSelectionChanged: (content) {
-                  final next = (content?.plainText ?? '').isNotEmpty;
-                  if (next != _hasSelection && mounted) {
-                    setState(() => _hasSelection = next);
-                  }
-                },
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      scene.chapterTitle,
-                      style: const TextStyle(
-                        color: Color(0xFFF6F4FC),
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ...widget.paragraphs.map(
-                      (para) => HighlightedParagraph(paragraph: para, palette: p),
-                    ),
-                  ],
                 ),
+                const Spacer(),
+                GlassIconBtn(
+                  tooltip: 'Copy',
+                  icon: Icons.copy_rounded,
+                  size: 30,
+                  onTap: widget.onCopyAll,
+                ),
+                GlassIconBtn(
+                  tooltip: 'Hide',
+                  icon: Icons.close_rounded,
+                  size: 30,
+                  iconColor: TellaTokens.textMuted,
+                  onTap: widget.onDismissScene,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+
+            // Selectable Literata excerpt
+            SelectionArea(
+              onSelectionChanged: (content) {
+                final next = (content?.plainText ?? '').isNotEmpty;
+                if (next != _hasSelection && mounted) {
+                  setState(() => _hasSelection = next);
+                }
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: widget.paragraphs
+                    .map(
+                      (para) => HighlightedParagraph(
+                        paragraph: para,
+                        palette: p,
+                        fontSize: 14.8,
+                        lineHeight: 1.6,
+                        useSerif: widget.useSerif,
+                      ),
+                    )
+                    .toList(),
               ),
-              const SizedBox(height: 2),
-              Align(
-                alignment: Alignment.centerRight,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: widget.onReadInChapter,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: p.accentSoft.withAlpha(175),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: p.accent.withAlpha(75)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.menu_book_rounded, size: 13.5, color: p.accent),
-                        const SizedBox(width: 5),
-                        Text(
-                          'Read in Chapter',
-                          style: TextStyle(
-                            color: p.accent,
-                            fontSize: 11.8,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+            ),
+
+            const Divider(height: 12),
+
+            // Compact ghost actions
+            Row(
+              children: [
+                Text(
+                  '${scene.hitCount} ${scene.hitCount == 1 ? "hit" : "hits"}',
+                  style: TellaType.mono(
+                    size: 10.5,
+                    color: TellaTokens.textMuted,
+                  ),
+                ),
+                const Spacer(),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onPressed: widget.onSaveToFolder,
+                  child: Text(
+                    widget.isSaved ? 'Saved' : 'Save',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: widget.isSaved
+                          ? p.accent
+                          : TellaTokens.textSecondary,
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onPressed: widget.onReadInChapter,
+                  child: Text(
+                    'Read in Chapter',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: p.accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -162,6 +162,7 @@ class RustBridge {
   static Future<ExtractionResult> extract({
     required List<LibraryBook> books,
     required List<String> keywords,
+    String? query,
     required bool dialogueOnly,
     required bool wholeWord,
     required int contextParagraphs,
@@ -178,6 +179,7 @@ class RustBridge {
                 })
             .toList(),
         'keywords': keywords,
+        if (query != null && query.trim().isNotEmpty) 'query': query.trim(),
         'dialogue_only': dialogueOnly,
         'whole_word': wholeWord,
         'context_paragraphs': contextParagraphs,

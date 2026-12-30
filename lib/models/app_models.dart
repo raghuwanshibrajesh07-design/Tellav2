@@ -165,6 +165,32 @@ class ExtractedScene {
   }
 }
 
+class ChapterDensityBin {
+  final String bookId;
+  final String bookTag;
+  final int chapterIndex;
+  final String chapterTitle;
+  final int matchCount;
+
+  const ChapterDensityBin({
+    required this.bookId,
+    required this.bookTag,
+    required this.chapterIndex,
+    required this.chapterTitle,
+    required this.matchCount,
+  });
+
+  factory ChapterDensityBin.fromJson(Map<String, dynamic> json) {
+    return ChapterDensityBin(
+      bookId: json['book_id']?.toString() ?? '',
+      bookTag: json['book_tag']?.toString() ?? '',
+      chapterIndex: (json['chapter_index'] as num?)?.toInt() ?? 0,
+      chapterTitle: json['chapter_title']?.toString() ?? '',
+      matchCount: (json['match_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class ChapterData {
   final bool ok;
   final int chapterIndex;
@@ -204,6 +230,7 @@ class ExtractionResult {
   final int totalChapters;
   final int totalMentions;
   final List<ExtractedScene> scenes;
+  final List<ChapterDensityBin> chapterDensity;
   final String? error;
 
   const ExtractionResult({
@@ -212,11 +239,13 @@ class ExtractionResult {
     required this.totalChapters,
     required this.totalMentions,
     required this.scenes,
+    this.chapterDensity = const [],
     this.error,
   });
 
   factory ExtractionResult.fromJson(Map<String, dynamic> json) {
     final rawScenes = json['scenes'] as List<dynamic>? ?? const [];
+    final rawDensity = json['chapter_density'] as List<dynamic>? ?? const [];
     return ExtractionResult(
       ok: json['ok'] as bool? ?? false,
       elapsedMs: (json['elapsed_ms'] as num?)?.toDouble() ?? 0.0,
@@ -225,6 +254,10 @@ class ExtractionResult {
       scenes: rawScenes
           .whereType<Map<String, dynamic>>()
           .map(ExtractedScene.fromJson)
+          .toList(),
+      chapterDensity: rawDensity
+          .whereType<Map<String, dynamic>>()
+          .map(ChapterDensityBin.fromJson)
           .toList(),
       error: json['error']?.toString(),
     );
@@ -272,6 +305,7 @@ class SavedMoment {
   final String chapterTitle;
   final List<SceneParagraph> paragraphs;
   final String note;
+  final String? highlightColor; // 'amber' | 'rose' | 'slate' | null
   final bool isManual;
   final int createdAtMs;
   final String? sourceSceneId;
@@ -283,6 +317,7 @@ class SavedMoment {
     required this.chapterTitle,
     required this.paragraphs,
     this.note = '',
+    this.highlightColor,
     this.isManual = false,
     required this.createdAtMs,
     this.sourceSceneId,
@@ -294,6 +329,8 @@ class SavedMoment {
     String? chapterTitle,
     List<SceneParagraph>? paragraphs,
     String? note,
+    String? highlightColor,
+    bool clearHighlightColor = false,
   }) {
     return SavedMoment(
       id: id,
@@ -302,6 +339,8 @@ class SavedMoment {
       chapterTitle: chapterTitle ?? this.chapterTitle,
       paragraphs: paragraphs ?? this.paragraphs,
       note: note ?? this.note,
+      highlightColor:
+          clearHighlightColor ? null : (highlightColor ?? this.highlightColor),
       isManual: isManual,
       createdAtMs: createdAtMs,
       sourceSceneId: sourceSceneId,
@@ -319,6 +358,7 @@ class SavedMoment {
         'chapterTitle': chapterTitle,
         'paragraphs': paragraphs.map((p) => p.toJson()).toList(),
         'note': note,
+        if (highlightColor != null) 'highlightColor': highlightColor,
         'isManual': isManual,
         'createdAtMs': createdAtMs,
         'sourceSceneId': sourceSceneId,
@@ -336,9 +376,64 @@ class SavedMoment {
           .map(SceneParagraph.fromJson)
           .toList(),
       note: json['note']?.toString() ?? '',
+      highlightColor: json['highlightColor']?.toString(),
       isManual: json['isManual'] as bool? ?? false,
       createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
       sourceSceneId: json['sourceSceneId']?.toString(),
+    );
+  }
+}
+
+class ReadingProgress {
+  final String bookId;
+  final String bookPath;
+  final String bookTag;
+  final String bookTitle;
+  final int chapterIndex;
+  final int totalChapters;
+  final String chapterTitle;
+  final double scrollOffset;
+  final double progressRatio;
+  final int updatedAtMs;
+
+  const ReadingProgress({
+    required this.bookId,
+    required this.bookPath,
+    required this.bookTag,
+    required this.bookTitle,
+    required this.chapterIndex,
+    required this.totalChapters,
+    required this.chapterTitle,
+    required this.scrollOffset,
+    required this.progressRatio,
+    required this.updatedAtMs,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'bookId': bookId,
+        'bookPath': bookPath,
+        'bookTag': bookTag,
+        'bookTitle': bookTitle,
+        'chapterIndex': chapterIndex,
+        'totalChapters': totalChapters,
+        'chapterTitle': chapterTitle,
+        'scrollOffset': scrollOffset,
+        'progressRatio': progressRatio,
+        'updatedAtMs': updatedAtMs,
+      };
+
+  factory ReadingProgress.fromJson(Map<String, dynamic> json) {
+    return ReadingProgress(
+      bookId: json['bookId']?.toString() ?? '',
+      bookPath: json['bookPath']?.toString() ?? '',
+      bookTag: json['bookTag']?.toString() ?? '',
+      bookTitle: json['bookTitle']?.toString() ?? '',
+      chapterIndex: (json['chapterIndex'] as num?)?.toInt() ?? 0,
+      totalChapters: (json['totalChapters'] as num?)?.toInt() ?? 0,
+      chapterTitle: json['chapterTitle']?.toString() ?? '',
+      scrollOffset: (json['scrollOffset'] as num?)?.toDouble() ?? 0.0,
+      progressRatio: (json['progressRatio'] as num?)?.toDouble() ?? 0.0,
+      updatedAtMs: (json['updatedAtMs'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -351,13 +446,25 @@ class AppSettings {
   final int contextParagraphs;
   final String satellaPreset;
 
+  // Chapter Reader preferences
+  final String readerSurface; // 'oled' | 'graphite' | 'warm_ink' | 'glass'
+  final double readerFontSize; // 14..24
+  final double readerLineHeight; // 1.45..1.9
+  final double readerHorizontalMargin; // 16..32
+  final bool readerUseSerif;
+
   const AppSettings({
     this.accentId = 'tella',
     this.wallpaperPath,
     this.wallpaperBlur = 14.0,
-    this.wallpaperDim = 0.68,
+    this.wallpaperDim = 0.72,
     this.contextParagraphs = 1,
     this.satellaPreset = 'Satella, Witch of Envy, Shadow Garden, jealous witch',
+    this.readerSurface = 'graphite',
+    this.readerFontSize = 17.5,
+    this.readerLineHeight = 1.68,
+    this.readerHorizontalMargin = 22.0,
+    this.readerUseSerif = true,
   });
 
   AppSettings copyWith({
@@ -368,6 +475,11 @@ class AppSettings {
     double? wallpaperDim,
     int? contextParagraphs,
     String? satellaPreset,
+    String? readerSurface,
+    double? readerFontSize,
+    double? readerLineHeight,
+    double? readerHorizontalMargin,
+    bool? readerUseSerif,
   }) {
     return AppSettings(
       accentId: accentId ?? this.accentId,
@@ -376,6 +488,12 @@ class AppSettings {
       wallpaperDim: wallpaperDim ?? this.wallpaperDim,
       contextParagraphs: contextParagraphs ?? this.contextParagraphs,
       satellaPreset: satellaPreset ?? this.satellaPreset,
+      readerSurface: readerSurface ?? this.readerSurface,
+      readerFontSize: readerFontSize ?? this.readerFontSize,
+      readerLineHeight: readerLineHeight ?? this.readerLineHeight,
+      readerHorizontalMargin:
+          readerHorizontalMargin ?? this.readerHorizontalMargin,
+      readerUseSerif: readerUseSerif ?? this.readerUseSerif,
     );
   }
 }

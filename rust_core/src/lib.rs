@@ -20,7 +20,10 @@ struct BookInput {
 #[derive(Debug, Deserialize)]
 struct ExtractRequest {
     books: Vec<BookInput>,
+    #[serde(default)]
     keywords: Vec<String>,
+    #[serde(default)]
+    query: Option<String>,
     #[serde(default)]
     dialogue_only: bool,
     #[serde(default)]
@@ -63,6 +66,15 @@ struct SceneOut {
     paragraphs: Vec<ParagraphOut>,
 }
 
+#[derive(Debug, Serialize)]
+struct ChapterDensityOut {
+    book_id: String,
+    book_tag: String,
+    chapter_index: usize,
+    chapter_title: String,
+    match_count: usize,
+}
+
 #[derive(Debug, Deserialize)]
 struct ChapterRequest {
     path: String,
@@ -91,6 +103,7 @@ struct ExtractResponse {
     total_chapters: usize,
     total_mentions: usize,
     scenes: Vec<SceneOut>,
+    chapter_density: Vec<ChapterDensityOut>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
@@ -184,6 +197,7 @@ pub extern "C" fn tella_extract(request_json_ptr: *const c_char) -> *mut c_char 
                 total_chapters: 0,
                 total_mentions: 0,
                 scenes: vec![],
+                chapter_density: vec![],
                 error: Some("Null request pointer".to_string()),
             })
             .unwrap_or_default(),
@@ -300,7 +314,10 @@ fn run_get_chapter(req_json: &str) -> ChapterResponse {
         };
     }
 
-    let re = build_keyword_regex(&req.keywords, req.whole_word).ok().flatten();
+    let re = {
+        let pos_terms = extract_positive_terms_from_inputs(&req.keywords);
+        build_keyword_regex(&pos_terms, req.whole_word).ok().flatten()
+    };
     let chapter = &chapters[req.chapter_index];
     let paragraphs: Vec<ParagraphOut> = chapter
         .paragraphs
@@ -329,6 +346,377 @@ fn run_get_chapter(req_json: &str) -> ChapterResponse {
     }
 }
 
+#[derive(Debug)]
+struct CompiledTerm {
+    regex: Regex,
+}
+
+#[derive(Debug)]
+struct ProximityClause {
+    a: CompiledTerm,
+    b: CompiledTerm,
+    distance: usize,
+}
+
+#[derive(Debug)]
+struct QueryBranch {
+    required: Vec<CompiledTerm>,
+    proximity: Vec<ProximityClause>,
+}
+
+#[derive(Debug)]
+struct SearchPlan {
+    branches: Vec<QueryBranch>,
+    excluded: Vec<CompiledTerm>,
+    highlight_regex: Option<Regex>,
+}
+
+#[derive(Debug, Clone)]
+enum QueryToken {
+    Term(String),
+    Exclude(String),
+    Proximity(usize),
+    And,
+    Or,
+}
+
+fn compile_term(term: &str, whole_word: bool) -> Result<CompiledTerm, String> {
+    let escaped = regex::escape(term);
+    let pattern = if whole_word {
+        format!(r"(?i)\b{}\b", escaped)
+    } else {
+        format!(r"(?i){}", escaped)
+    };
+    let regex = Regex::new(&pattern).map_err(|e| format!("Regex build error: {}", e))?;
+    Ok(CompiledTerm { regex })
+}
+
+fn has_query_operators(s: &str) -> bool {
+    let trimmed = s.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.contains('"') || trimmed.starts_with('-') || trimmed.contains(" -") {
+        return true;
+    }
+    if Regex::new(r"(?:^|\s)~\d+(?:\s|$)").unwrap().is_match(trimmed) {
+        return true;
+    }
+    if Regex::new(r"(?:^|\s)(?i:AND|OR)(?:\s|$)").unwrap().is_match(trimmed) {
+        return true;
+    }
+    false
+}
+
+fn tokenize_query(raw: &str) -> Vec<QueryToken> {
+    let mut tokens = Vec::new();
+    let chars: Vec<char> = raw.chars().collect();
+    let mut i = 0;
+
+    while i < chars.len() {
+        while i < chars.len() && chars[i].is_whitespace() {
+            i += 1;
+        }
+        if i >= chars.len() {
+            break;
+        }
+
+        let mut negated = false;
+        if chars[i] == '-' && i + 1 < chars.len() && !chars[i + 1].is_whitespace() {
+            negated = true;
+            i += 1;
+        }
+
+        if i < chars.len() && chars[i] == '"' {
+            i += 1;
+            let start = i;
+            while i < chars.len() && chars[i] != '"' {
+                i += 1;
+            }
+            let phrase: String = chars[start..i].iter().collect();
+            if i < chars.len() && chars[i] == '"' {
+                i += 1;
+            }
+            let clean = phrase.trim().to_string();
+            if !clean.is_empty() {
+                if negated {
+                    tokens.push(QueryToken::Exclude(clean));
+                } else {
+                    tokens.push(QueryToken::Term(clean));
+                }
+            }
+            continue;
+        }
+
+        let start = i;
+        while i < chars.len() && !chars[i].is_whitespace() {
+            i += 1;
+        }
+        let word: String = chars[start..i].iter().collect();
+        let word_trimmed = word.trim();
+        if word_trimmed.is_empty() {
+            continue;
+        }
+
+        if !negated {
+            if let Some(rest) = word_trimmed.strip_prefix('~') {
+                if let Ok(dist) = rest.parse::<usize>() {
+                    tokens.push(QueryToken::Proximity(dist));
+                    continue;
+                }
+            }
+            if word_trimmed.eq_ignore_ascii_case("AND") {
+                tokens.push(QueryToken::And);
+                continue;
+            }
+            if word_trimmed.eq_ignore_ascii_case("OR") {
+                tokens.push(QueryToken::Or);
+                continue;
+            }
+        }
+
+        if negated {
+            tokens.push(QueryToken::Exclude(word_trimmed.to_string()));
+        } else {
+            tokens.push(QueryToken::Term(word_trimmed.to_string()));
+        }
+    }
+
+    tokens
+}
+
+fn extract_positive_terms_from_inputs(inputs: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for item in inputs {
+        let trimmed = item.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if has_query_operators(trimmed) {
+            for tok in tokenize_query(trimmed) {
+                if let QueryToken::Term(t) = tok {
+                    out.push(t);
+                }
+            }
+        } else {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+fn parse_search_plan(
+    query: Option<&str>,
+    keywords: &[String],
+    whole_word: bool,
+) -> Result<Option<SearchPlan>, String> {
+    let candidate = query
+        .map(|q| q.trim())
+        .filter(|q| !q.is_empty())
+        .or_else(|| {
+            if keywords.len() == 1 {
+                Some(keywords[0].trim()).filter(|q| !q.is_empty())
+            } else {
+                None
+            }
+        });
+
+    let use_advanced = candidate.map(has_query_operators).unwrap_or(false);
+
+    if use_advanced {
+        let raw = candidate.unwrap();
+        let tokens = tokenize_query(raw);
+        let mut excluded: Vec<CompiledTerm> = Vec::new();
+        let mut raw_branches: Vec<Vec<QueryToken>> = vec![Vec::new()];
+        let mut highlight_terms: Vec<String> = Vec::new();
+
+        for tok in tokens {
+            match tok {
+                QueryToken::Exclude(ex) => {
+                    excluded.push(compile_term(&ex, whole_word)?);
+                }
+                QueryToken::Or => {
+                    if !raw_branches.last().map(|b| b.is_empty()).unwrap_or(true) {
+                        raw_branches.push(Vec::new());
+                    }
+                }
+                other => {
+                    raw_branches.last_mut().unwrap().push(other);
+                }
+            }
+        }
+
+        let mut branches: Vec<QueryBranch> = Vec::new();
+        for group in raw_branches {
+            let mut required: Vec<CompiledTerm> = Vec::new();
+            let mut proximity: Vec<ProximityClause> = Vec::new();
+            let mut i = 0;
+
+            while i < group.len() {
+                if i + 2 < group.len() {
+                    if let (
+                        QueryToken::Term(a),
+                        QueryToken::Proximity(dist),
+                        QueryToken::Term(b),
+                    ) = (&group[i], &group[i + 1], &group[i + 2])
+                    {
+                        highlight_terms.push(a.clone());
+                        highlight_terms.push(b.clone());
+                        proximity.push(ProximityClause {
+                            a: compile_term(a, whole_word)?,
+                            b: compile_term(b, whole_word)?,
+                            distance: *dist,
+                        });
+                        i += 3;
+                        continue;
+                    }
+                }
+
+                match &group[i] {
+                    QueryToken::Term(t) => {
+                        highlight_terms.push(t.clone());
+                        required.push(compile_term(t, whole_word)?);
+                    }
+                    QueryToken::And | QueryToken::Proximity(_) | QueryToken::Or | QueryToken::Exclude(_) => {}
+                }
+                i += 1;
+            }
+
+            if !required.is_empty() || !proximity.is_empty() {
+                branches.push(QueryBranch { required, proximity });
+            }
+        }
+
+        if branches.is_empty() {
+            return Ok(None);
+        }
+
+        let highlight_regex = build_keyword_regex(&highlight_terms, whole_word)?;
+        return Ok(Some(SearchPlan {
+            branches,
+            excluded,
+            highlight_regex,
+        }));
+    }
+
+    // Legacy plain/comma-separated mode: each keyword is an OR branch
+    let clean: Vec<String> = keywords
+        .iter()
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .collect();
+
+    if clean.is_empty() {
+        return Ok(None);
+    }
+
+    let mut branches = Vec::with_capacity(clean.len());
+    for kw in &clean {
+        branches.push(QueryBranch {
+            required: vec![compile_term(kw, whole_word)?],
+            proximity: vec![],
+        });
+    }
+    let highlight_regex = build_keyword_regex(&clean, whole_word)?;
+    Ok(Some(SearchPlan {
+        branches,
+        excluded: vec![],
+        highlight_regex,
+    }))
+}
+
+fn find_chapter_hits(
+    paragraphs: &[String],
+    plan: &SearchPlan,
+    dialogue_only: bool,
+) -> (Vec<usize>, HashMap<usize, Vec<[usize; 2]>>, usize) {
+    let p_len = paragraphs.len();
+    let mut eligible = vec![true; p_len];
+
+    for (idx, para) in paragraphs.iter().enumerate() {
+        if dialogue_only && !is_dialogue(para) {
+            eligible[idx] = false;
+            continue;
+        }
+        if plan.excluded.iter().any(|ex| ex.regex.is_match(para)) {
+            eligible[idx] = false;
+        }
+    }
+
+    let mut matched = vec![false; p_len];
+
+    for branch in &plan.branches {
+        // Compute proximity matches for this branch if any
+        let has_prox = !branch.proximity.is_empty();
+        let mut prox_hit = vec![false; p_len];
+
+        if has_prox {
+            for clause in &branch.proximity {
+                let mut a_positions = Vec::new();
+                let mut b_positions = Vec::new();
+                for (idx, para) in paragraphs.iter().enumerate() {
+                    if !eligible[idx] {
+                        continue;
+                    }
+                    if clause.a.regex.is_match(para) {
+                        a_positions.push(idx);
+                    }
+                    if clause.b.regex.is_match(para) {
+                        b_positions.push(idx);
+                    }
+                }
+                for &ai in &a_positions {
+                    for &bi in &b_positions {
+                        if ai.abs_diff(bi) <= clause.distance {
+                            prox_hit[ai] = true;
+                            prox_hit[bi] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        for idx in 0..p_len {
+            if !eligible[idx] {
+                continue;
+            }
+            let para = &paragraphs[idx];
+            let req_ok = branch.required.iter().all(|t| t.regex.is_match(para));
+            if !req_ok {
+                continue;
+            }
+            if has_prox {
+                if prox_hit[idx] {
+                    matched[idx] = true;
+                }
+            } else if !branch.required.is_empty() {
+                matched[idx] = true;
+            }
+        }
+    }
+
+    let mut hit_indices = Vec::new();
+    let mut hit_spans_map: HashMap<usize, Vec<[usize; 2]>> = HashMap::new();
+    let mut chapter_mentions: usize = 0;
+
+    for (idx, is_match) in matched.into_iter().enumerate() {
+        if !is_match {
+            continue;
+        }
+        let spans = match &plan.highlight_regex {
+            Some(rx) => find_utf16_highlights(rx, &paragraphs[idx]),
+            None => vec![],
+        };
+        if !spans.is_empty() {
+            chapter_mentions += spans.len();
+            hit_indices.push(idx);
+            hit_spans_map.insert(idx, spans);
+        }
+    }
+
+    (hit_indices, hit_spans_map, chapter_mentions)
+}
+
 fn run_extract(req_json: &str) -> ExtractResponse {
     let start = Instant::now();
     let req: ExtractRequest = match serde_json::from_str(req_json) {
@@ -340,13 +728,14 @@ fn run_extract(req_json: &str) -> ExtractResponse {
                 total_chapters: 0,
                 total_mentions: 0,
                 scenes: vec![],
+                chapter_density: vec![],
                 error: Some(format!("Invalid request JSON: {}", e)),
             };
         }
     };
 
-    let re = match build_keyword_regex(&req.keywords, req.whole_word) {
-        Ok(Some(r)) => r,
+    let plan = match parse_search_plan(req.query.as_deref(), &req.keywords, req.whole_word) {
+        Ok(Some(p)) => p,
         Ok(None) => {
             return ExtractResponse {
                 ok: true,
@@ -354,6 +743,7 @@ fn run_extract(req_json: &str) -> ExtractResponse {
                 total_chapters: 0,
                 total_mentions: 0,
                 scenes: vec![],
+                chapter_density: vec![],
                 error: None,
             };
         }
@@ -364,6 +754,7 @@ fn run_extract(req_json: &str) -> ExtractResponse {
                 total_chapters: 0,
                 total_mentions: 0,
                 scenes: vec![],
+                chapter_density: vec![],
                 error: Some(e),
             };
         }
@@ -374,6 +765,7 @@ fn run_extract(req_json: &str) -> ExtractResponse {
     let mut total_chapters: usize = 0;
     let mut total_mentions: usize = 0;
     let mut scenes: Vec<SceneOut> = Vec::new();
+    let mut chapter_density: Vec<ChapterDensityOut> = Vec::new();
 
     for book in &req.books {
         let chapters = match parse_book_chapters(&book.path) {
@@ -386,27 +778,32 @@ fn run_extract(req_json: &str) -> ExtractResponse {
         for (ch_idx, chapter) in chapters.iter().enumerate() {
             let p_len = chapter.paragraphs.len();
             if p_len == 0 {
+                chapter_density.push(ChapterDensityOut {
+                    book_id: book.id.clone(),
+                    book_tag: book.tag.clone(),
+                    chapter_index: ch_idx,
+                    chapter_title: chapter.title.clone(),
+                    match_count: 0,
+                });
                 continue;
             }
 
-            let mut hit_indices: Vec<usize> = Vec::new();
-            let mut hit_spans_map: HashMap<usize, Vec<[usize; 2]>> = HashMap::new();
+            let (hit_indices, mut hit_spans_map, chapter_mentions) =
+                find_chapter_hits(&chapter.paragraphs, &plan, req.dialogue_only);
 
-            for (p_idx, para) in chapter.paragraphs.iter().enumerate() {
-                if req.dialogue_only && !is_dialogue(para) {
-                    continue;
-                }
-                let spans = find_utf16_highlights(&re, para);
-                if !spans.is_empty() {
-                    total_mentions += spans.len();
-                    hit_indices.push(p_idx);
-                    hit_spans_map.insert(p_idx, spans);
-                }
-            }
+            chapter_density.push(ChapterDensityOut {
+                book_id: book.id.clone(),
+                book_tag: book.tag.clone(),
+                chapter_index: ch_idx,
+                chapter_title: chapter.title.clone(),
+                match_count: chapter_mentions,
+            });
 
             if hit_indices.is_empty() {
                 continue;
             }
+
+            total_mentions += chapter_mentions;
 
             // Merge overlapping or adjacent context windows into clean scenes
             let mut ranges: Vec<(usize, usize)> = Vec::new();
@@ -470,6 +867,7 @@ fn run_extract(req_json: &str) -> ExtractResponse {
         total_chapters,
         total_mentions,
         scenes,
+        chapter_density,
         error: None,
     }
 }
@@ -1003,6 +1401,84 @@ mod tests {
         assert!(ch0.ok);
         assert_eq!(ch0.chapter_title, "Chapter 1: First");
         assert_eq!(ch0.paragraphs.len(), 1);
+        assert_eq!(resp.chapter_density.len(), 2);
+        assert_eq!(resp.chapter_density[0].match_count, 0);
+        assert_eq!(resp.chapter_density[1].match_count, 1);
+
+        let _ = fs::remove_file(&test_path);
+    }
+
+    #[test]
+    fn test_precision_query_operators_and_proximity() {
+        let dir = std::env::temp_dir();
+        let test_path = dir.join("tella_unit_test_precision.txt");
+        let mut f = File::create(&test_path).unwrap();
+        writeln!(f, "Chapter 1: Operators").unwrap();
+        writeln!(f, "Return by Death tore through his memories.").unwrap();
+        writeln!(f, "The witch Echidna offered him tea.").unwrap();
+        writeln!(f, "The witch spoke quietly in the shadows.").unwrap();
+        writeln!(f, "Satella gazed silently at Subaru.").unwrap();
+        writeln!(f, "Filler paragraph one.").unwrap();
+        writeln!(f, "Filler paragraph two.").unwrap();
+        writeln!(f, "Filler paragraph three.").unwrap();
+        writeln!(f, "Filler paragraph four.").unwrap();
+        writeln!(f, "Satella whispered from far away.").unwrap();
+        writeln!(f, "Chapter 2: Far Apart").unwrap();
+        writeln!(f, "Satella lingered alone.").unwrap();
+        for i in 0..12 {
+            writeln!(f, "Quiet line {}.", i).unwrap();
+        }
+        writeln!(f, "Subaru woke up gasping.").unwrap();
+
+        let run_q = |q: &str| {
+            run_extract(
+                &serde_json::json!({
+                    "books": [{
+                        "id": "bp",
+                        "tag": "VP",
+                        "title": "Precision Vol",
+                        "path": test_path.to_string_lossy()
+                    }],
+                    "keywords": [],
+                    "query": q,
+                    "dialogue_only": false,
+                    "whole_word": true,
+                    "context_paragraphs": 0,
+                    "max_scenes": 50
+                })
+                .to_string(),
+            )
+        };
+
+        // Quoted exact phrase
+        let r_phrase = run_q("\"return by death\"");
+        assert!(r_phrase.ok);
+        assert_eq!(r_phrase.scenes.len(), 1);
+        assert!(r_phrase.scenes[0].paragraphs[0].text.contains("Return by Death"));
+
+        // Exclusion term
+        let r_excl = run_q("witch -echidna");
+        assert!(r_excl.ok);
+        assert_eq!(r_excl.scenes.len(), 1);
+        assert!(r_excl.scenes[0].paragraphs[0].text.contains("shadows"));
+
+        // AND operator
+        let r_and = run_q("satella AND subaru");
+        assert!(r_and.ok);
+        assert_eq!(r_and.scenes.len(), 1);
+        assert_eq!(r_and.scenes[0].chapter_index, 0);
+
+        // OR operator (adjacent matching paragraphs 0 and 1 merge into one scene)
+        let r_or = run_q("echidna OR \"return by death\"");
+        assert!(r_or.ok);
+        assert_eq!(r_or.total_mentions, 2);
+        assert_eq!(r_or.scenes[0].paragraphs.len(), 2);
+
+        // Proximity ~10: matches in Ch 1 (distance <= 5), NOT in Ch 2 (distance = 13)
+        let r_prox = run_q("satella ~10 subaru");
+        assert!(r_prox.ok);
+        assert_eq!(r_prox.chapter_density[0].match_count > 0, true);
+        assert_eq!(r_prox.chapter_density[1].match_count, 0);
 
         let _ = fs::remove_file(&test_path);
     }

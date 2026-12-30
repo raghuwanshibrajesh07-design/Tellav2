@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'models/app_models.dart';
 import 'screens/art_screen.dart';
+import 'screens/chapter_reader_screen.dart';
 import 'screens/extract_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/saved_screen.dart';
@@ -15,12 +16,14 @@ import 'theme/tella_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarIconBrightness: Brightness.light,
+      systemNavigationBarContrastEnforced: false,
     ),
   );
   runApp(const TellaApp());
@@ -34,6 +37,7 @@ class TellaApp extends StatefulWidget {
 }
 
 class _TellaAppState extends State<TellaApp> {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   int _tabIndex = 0;
   bool _loaded = false;
   AppSettings _settings = const AppSettings();
@@ -42,6 +46,7 @@ class _TellaAppState extends State<TellaApp> {
   List<SavedMoment> _moments = [];
   List<ArtAlbum> _artAlbums = [];
   List<ArtItem> _artItems = [];
+  Map<String, ReadingProgress> _readingProgress = {};
 
   @override
   void initState() {
@@ -54,6 +59,7 @@ class _TellaAppState extends State<TellaApp> {
     final books = await StorageService.loadLibrary();
     final archive = await StorageService.loadArchive();
     final arts = await StorageService.loadArts();
+    final progress = await StorageService.loadReadingProgress();
     if (!mounted) return;
     setState(() {
       _settings = settings;
@@ -62,6 +68,7 @@ class _TellaAppState extends State<TellaApp> {
       _moments = archive.moments;
       _artAlbums = arts.albums;
       _artItems = arts.items;
+      _readingProgress = progress;
       _loaded = true;
     });
   }
@@ -69,6 +76,15 @@ class _TellaAppState extends State<TellaApp> {
   Future<void> _updateSettings(AppSettings updated) async {
     setState(() => _settings = updated);
     await StorageService.saveSettings(updated);
+  }
+
+  Future<void> _saveReadingProgress(ReadingProgress entry) async {
+    final updated = Map<String, ReadingProgress>.from(_readingProgress)
+      ..[entry.bookId] = entry;
+    if (mounted) {
+      setState(() => _readingProgress = updated);
+    }
+    await StorageService.saveReadingProgress(updated);
   }
 
   Future<void> _addBooks(List<LibraryBook> added) async {
@@ -93,8 +109,14 @@ class _TellaAppState extends State<TellaApp> {
       }
     }
     final updated = _books.where((b) => b.id != bookId).toList();
-    setState(() => _books = updated);
+    final nextProgress = Map<String, ReadingProgress>.from(_readingProgress)
+      ..remove(bookId);
+    setState(() {
+      _books = updated;
+      _readingProgress = nextProgress;
+    });
     await StorageService.saveLibrary(updated);
+    await StorageService.saveReadingProgress(nextProgress);
   }
 
   Future<SavedFolder> _createFolder(String name) async {
@@ -142,6 +164,33 @@ class _TellaAppState extends State<TellaApp> {
       isManual: false,
       createdAtMs: now,
       sourceSceneId: scene.id,
+    );
+    final updated = [moment, ..._moments];
+    setState(() => _moments = updated);
+    await StorageService.saveArchive(_folders, updated);
+  }
+
+  Future<void> _saveClipMoment({
+    required String folderId,
+    required String bookTag,
+    required String chapterTitle,
+    required List<SceneParagraph> paragraphs,
+    required String note,
+    String? highlightColor,
+    String? sourceSceneId,
+  }) async {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final moment = SavedMoment(
+      id: 'm_$now',
+      folderId: folderId,
+      bookTag: bookTag,
+      chapterTitle: chapterTitle,
+      paragraphs: paragraphs,
+      note: note,
+      highlightColor: highlightColor,
+      isManual: false,
+      createdAtMs: now,
+      sourceSceneId: sourceSceneId,
     );
     final updated = [moment, ..._moments];
     setState(() => _moments = updated);
@@ -285,19 +334,19 @@ class _TellaAppState extends State<TellaApp> {
     }
   }
 
-  Future<({int moments, int artworks})> _importArchive(ArchiveData restored) async {
+  Future<({int moments, int artworks})> _importArchive(
+    ArchiveData restored,
+  ) async {
     final existingFolderIds = _folders.map((f) => f.id).toSet();
     final mergedFolders = [
       ..._folders,
       ...restored.folders.where((f) => !existingFolderIds.contains(f.id)),
     ];
     final existingMomentIds = _moments.map((m) => m.id).toSet();
-    final newMoments =
-        restored.moments.where((m) => !existingMomentIds.contains(m.id)).toList();
-    final mergedMoments = [
-      ...newMoments,
-      ..._moments,
-    ];
+    final newMoments = restored.moments
+        .where((m) => !existingMomentIds.contains(m.id))
+        .toList();
+    final mergedMoments = [...newMoments, ..._moments];
 
     final existingAlbumIds = _artAlbums.map((a) => a.id).toSet();
     final mergedArtAlbums = [
@@ -307,10 +356,7 @@ class _TellaAppState extends State<TellaApp> {
     final existingArtIds = _artItems.map((i) => i.id).toSet();
     final newArtItems =
         restored.artItems.where((i) => !existingArtIds.contains(i.id)).toList();
-    final mergedArtItems = [
-      ...newArtItems,
-      ..._artItems,
-    ];
+    final mergedArtItems = [...newArtItems, ..._artItems];
 
     setState(() {
       _folders = mergedFolders;
@@ -323,6 +369,32 @@ class _TellaAppState extends State<TellaApp> {
       await StorageService.saveArts(mergedArtAlbums, mergedArtItems);
     }
     return (moments: newMoments.length, artworks: newArtItems.length);
+  }
+
+  void _openBookInReader(
+    LibraryBook book,
+    ReadingProgress? progress,
+    TellaAccent palette,
+  ) {
+    _navKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChapterReaderScreen(
+          palette: palette,
+          settings: _settings,
+          bookId: book.id,
+          bookPath: book.filePath,
+          bookTag: book.tag,
+          bookTitle: book.title,
+          initialChapterIndex: progress?.chapterIndex ?? 0,
+          initialScrollOffset: progress?.scrollOffset,
+          folders: _folders,
+          onUpdateSettings: _updateSettings,
+          onSaveReadingProgress: _saveReadingProgress,
+          onCreateFolder: _createFolder,
+          onClipSave: _saveClipMoment,
+        ),
+      ),
+    );
   }
 
   Widget _buildBackground(TellaAccent palette) {
@@ -349,74 +421,70 @@ class _TellaAppState extends State<TellaApp> {
                 )
               : img,
           Container(
-            color: palette.bgBase.withAlpha((_settings.wallpaperDim * 255).round()),
+            color: TellaTokens.surfaceBase
+                .withAlpha((_settings.wallpaperDim * 255).round()),
           ),
         ],
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.bgBase,
-        gradient: RadialGradient(
-          center: const Alignment(0.0, -0.85),
-          radius: 1.15,
-          colors: [
-            palette.accentSoft.withAlpha(110),
-            palette.bgBase,
-          ],
-        ),
-      ),
-    );
+    return Container(color: TellaTokens.surfaceBase);
   }
 
-  Widget _buildFloatingNavBar(TellaAccent p) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        12,
-        0,
-        12,
-        MediaQuery.of(context).padding.bottom + 14,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            height: 64,
-            decoration: BoxDecoration(
-              color: const Color(0xFF14111C).withAlpha(224),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: Colors.white.withAlpha(22)),
+  Widget _buildBottomNavBar(TellaAccent p) {
+    final bottomPad = MediaQuery.of(context).padding.bottom;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: EdgeInsets.fromLTRB(4, 8, 4, bottomPad + 8),
+          decoration: BoxDecoration(
+            color: TellaTokens.surfaceBase.withAlpha(222),
+            border: const Border(
+              top: BorderSide(color: TellaTokens.hairline),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _navItem(0, Icons.manage_search_rounded, 'Extract', p),
-                _navItem(
-                  1,
-                  Icons.library_books_outlined,
-                  'Library',
-                  p,
-                  badge: _books.isNotEmpty ? _books.length : null,
-                ),
-                _navItem(
-                  2,
-                  Icons.bookmark_border_rounded,
-                  'Saved',
-                  p,
-                  badge: _moments.isNotEmpty ? _moments.length : null,
-                ),
-                _navItem(
-                  3,
-                  Icons.collections_outlined,
-                  'Art',
-                  p,
-                  badge: _artItems.isNotEmpty ? _artItems.length : null,
-                ),
-                _navItem(4, Icons.tune_rounded, 'Settings', p),
-              ],
-            ),
+          ),
+          child: Row(
+            children: [
+              _navItem(
+                0,
+                Icons.search_rounded,
+                Icons.search_rounded,
+                'Extract',
+                p,
+              ),
+              _navItem(
+                1,
+                Icons.library_books_outlined,
+                Icons.library_books_rounded,
+                'Library',
+                p,
+                count: _books.isNotEmpty ? _books.length : null,
+              ),
+              _navItem(
+                2,
+                Icons.bookmark_border_rounded,
+                Icons.bookmark_rounded,
+                'Saved',
+                p,
+                count: _moments.isNotEmpty ? _moments.length : null,
+              ),
+              _navItem(
+                3,
+                Icons.collections_outlined,
+                Icons.collections_rounded,
+                'Art',
+                p,
+                count: _artItems.isNotEmpty ? _artItems.length : null,
+              ),
+              _navItem(
+                4,
+                Icons.tune_outlined,
+                Icons.tune_rounded,
+                'Settings',
+                p,
+              ),
+            ],
           ),
         ),
       ),
@@ -425,56 +493,58 @@ class _TellaAppState extends State<TellaApp> {
 
   Widget _navItem(
     int idx,
-    IconData icon,
+    IconData inactiveIcon,
+    IconData activeIcon,
     String label,
     TellaAccent p, {
-    int? badge,
+    int? count,
   }) {
     final active = _tabIndex == idx;
-    final color = active ? p.accent : const Color(0xFF9790A8);
+    final color = active ? p.accent : TellaTokens.textMuted;
 
     return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => _tabIndex = idx),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (_tabIndex == idx) return;
+          HapticFeedback.selectionClick();
+          setState(() => _tabIndex = idx);
+        },
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(icon, size: 21, color: color),
-                if (badge != null)
-                  Positioned(
-                    right: -11,
-                    top: -6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: p.accent,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        badge > 99 ? '99+' : '$badge',
-                        style: TextStyle(
-                          color: p.onAccent,
-                          fontSize: 9.0,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+            Icon(
+              active ? activeIcon : inactiveIcon,
+              size: 21,
+              color: color,
             ),
             const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: 10.5,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: active ? TellaTokens.textPrimary : color,
+                    fontSize: 10.5,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+                if (count != null) ...[
+                  const SizedBox(width: 3),
+                  Text(
+                    count > 99 ? '99+' : '$count',
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 9.5,
+                      color: active ? p.accent : TellaTokens.textMuted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),
@@ -492,6 +562,7 @@ class _TellaAppState extends State<TellaApp> {
 
     return MaterialApp(
       title: 'Tella',
+      navigatorKey: _navKey,
       debugShowCheckedModeBanner: false,
       theme: TellaThemes.buildTheme(palette),
       home: Scaffold(
@@ -502,7 +573,12 @@ class _TellaAppState extends State<TellaApp> {
           children: [
             _buildBackground(palette),
             if (!_loaded)
-              Center(child: CircularProgressIndicator(color: palette.accent))
+              Center(
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: palette.accent,
+                ),
+              )
             else
               IndexedStack(
                 index: _tabIndex,
@@ -514,20 +590,30 @@ class _TellaAppState extends State<TellaApp> {
                     folders: _folders,
                     savedSourceSceneIds: savedSourceIds,
                     onSaveScene: _saveExtractedScene,
+                    onClipSave: _saveClipMoment,
                     onCreateFolder: _createFolder,
-                    onJumpToLibrary: () => setState(() => _tabIndex = 1),
+                    onUpdateSettings: _updateSettings,
+                    onSaveReadingProgress: _saveReadingProgress,
+                    onJumpToLibrary: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _tabIndex = 1);
+                    },
                   ),
                   LibraryScreen(
                     palette: palette,
                     books: _books,
+                    readingProgress: _readingProgress,
                     onBooksAdded: _addBooks,
                     onUpdateBook: _updateBook,
                     onDeleteBook: _deleteBook,
+                    onOpenBook: (book, prog) =>
+                        _openBookInReader(book, prog, palette),
                   ),
                   SavedScreen(
                     palette: palette,
                     folders: _folders,
                     moments: _moments,
+                    useSerif: _settings.readerUseSerif,
                     onCreateFolder: _createFolder,
                     onRenameFolder: _renameFolder,
                     onDeleteFolder: _deleteFolder,
@@ -566,7 +652,7 @@ class _TellaAppState extends State<TellaApp> {
               ),
             Align(
               alignment: Alignment.bottomCenter,
-              child: _buildFloatingNavBar(palette),
+              child: _buildBottomNavBar(palette),
             ),
           ],
         ),

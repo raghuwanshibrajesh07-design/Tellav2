@@ -7,26 +7,39 @@ class HighlightedParagraph extends StatelessWidget {
   final SceneParagraph paragraph;
   final TellaAccent palette;
   final double fontSize;
+  final double lineHeight;
+  final bool useSerif;
+  final Color? hitColor;
+  final Color? contextColor;
 
   const HighlightedParagraph({
     super.key,
     required this.paragraph,
     required this.palette,
-    this.fontSize = 14.5,
+    this.fontSize = 15.0,
+    this.lineHeight = 1.62,
+    this.useSerif = true,
+    this.hitColor,
+    this.contextColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final baseColor = paragraph.isHit
-        ? const Color(0xFFF3F0FA)
-        : const Color(0xFFA09BAE);
+        ? (hitColor ?? TellaTokens.textPrimary)
+        : (contextColor ?? TellaTokens.textSecondary);
 
-    final baseStyle = TextStyle(
-      color: baseColor,
-      fontSize: fontSize,
-      height: 1.55,
-      fontWeight: paragraph.isHit ? FontWeight.w400 : FontWeight.w400,
-    );
+    final baseStyle = useSerif
+        ? TellaType.prose(
+            size: fontSize,
+            height: lineHeight,
+            color: baseColor,
+          )
+        : TextStyle(
+            color: baseColor,
+            fontSize: fontSize,
+            height: lineHeight,
+          );
 
     Widget textWidget;
     if (!paragraph.isHit || paragraph.highlights.isEmpty) {
@@ -49,8 +62,8 @@ class HighlightedParagraph extends StatelessWidget {
             TextSpan(
               text: text.substring(s, e),
               style: TextStyle(
-                color: const Color(0xFFFDFBFF),
-                backgroundColor: palette.accentStrong.withAlpha(88),
+                color: TellaTokens.textPrimary,
+                backgroundColor: palette.accent.withAlpha(46),
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -75,10 +88,10 @@ class HighlightedParagraph extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
+      padding: const EdgeInsets.only(left: 12, top: 1, bottom: 1),
       decoration: BoxDecoration(
         border: Border(
-          left: BorderSide(color: palette.accent, width: 2.5),
+          left: BorderSide(color: palette.accent.withAlpha(190), width: 2),
         ),
       ),
       child: textWidget,
@@ -92,6 +105,7 @@ class GlassIconBtn extends StatelessWidget {
   final Color? iconColor;
   final Color? bgColor;
   final String? tooltip;
+  final double size;
 
   const GlassIconBtn({
     super.key,
@@ -100,25 +114,28 @@ class GlassIconBtn extends StatelessWidget {
     this.iconColor,
     this.bgColor,
     this.tooltip,
+    this.size = 32,
   });
 
   @override
   Widget build(BuildContext context) {
     final btn = InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(TellaTokens.rControl),
       child: Container(
-        width: 34,
-        height: 34,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
-          color: bgColor ?? Colors.white.withAlpha(14),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Colors.white.withAlpha(18)),
+          color: bgColor ?? Colors.transparent,
+          borderRadius: BorderRadius.circular(TellaTokens.rControl),
+          border: bgColor != null
+              ? Border.all(color: TellaTokens.hairlineStrong)
+              : null,
         ),
         child: Icon(
           icon,
-          size: 16,
-          color: iconColor ?? const Color(0xFFC8C2D6),
+          size: 16.5,
+          color: iconColor ?? TellaTokens.textSecondary,
         ),
       ),
     );
@@ -144,25 +161,23 @@ class TagPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
       decoration: BoxDecoration(
-        color: subtle
-            ? Colors.white.withAlpha(16)
-            : palette.accentSoft.withAlpha(220),
-        borderRadius: BorderRadius.circular(8),
+        color: subtle ? TellaTokens.surfaceInteractive : palette.accentSoft,
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(
           color: subtle
-              ? Colors.white.withAlpha(22)
+              ? TellaTokens.hairline
               : palette.accent.withAlpha(65),
         ),
       ),
       child: Text(
         text,
-        style: TextStyle(
-          color: subtle ? const Color(0xFFD1CCE0) : palette.accent,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
+        style: TellaType.mono(
+          size: 10.5,
+          weight: FontWeight.w500,
+          color: subtle ? TellaTokens.textSecondary : palette.accent,
+          letterSpacing: 0.3,
         ),
       ),
     );

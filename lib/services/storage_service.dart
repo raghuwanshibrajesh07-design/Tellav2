@@ -36,6 +36,11 @@ class StorageService {
   static const _kDim = 'tella_wallpaper_dim';
   static const _kCtx = 'tella_context_paragraphs';
   static const _kPreset = 'tella_satella_preset';
+  static const _kReaderSurface = 'tella_reader_surface';
+  static const _kReaderFontSize = 'tella_reader_font_size';
+  static const _kReaderLineHeight = 'tella_reader_line_height';
+  static const _kReaderMargin = 'tella_reader_margin';
+  static const _kReaderSerif = 'tella_reader_serif';
 
   static Future<Directory> _dataDir() async {
     final base = await getApplicationDocumentsDirectory();
@@ -70,10 +75,15 @@ class StorageService {
       accentId: prefs.getString(_kAccent) ?? 'tella',
       wallpaperPath: prefs.getString(_kWallpaper),
       wallpaperBlur: prefs.getDouble(_kBlur) ?? 14.0,
-      wallpaperDim: prefs.getDouble(_kDim) ?? 0.68,
+      wallpaperDim: prefs.getDouble(_kDim) ?? 0.72,
       contextParagraphs: prefs.getInt(_kCtx) ?? 1,
       satellaPreset: prefs.getString(_kPreset) ??
           'Satella, Witch of Envy, Shadow Garden, jealous witch',
+      readerSurface: prefs.getString(_kReaderSurface) ?? 'graphite',
+      readerFontSize: prefs.getDouble(_kReaderFontSize) ?? 17.5,
+      readerLineHeight: prefs.getDouble(_kReaderLineHeight) ?? 1.68,
+      readerHorizontalMargin: prefs.getDouble(_kReaderMargin) ?? 22.0,
+      readerUseSerif: prefs.getBool(_kReaderSerif) ?? true,
     );
   }
 
@@ -89,6 +99,44 @@ class StorageService {
     await prefs.setDouble(_kDim, s.wallpaperDim);
     await prefs.setInt(_kCtx, s.contextParagraphs);
     await prefs.setString(_kPreset, s.satellaPreset);
+    await prefs.setString(_kReaderSurface, s.readerSurface);
+    await prefs.setDouble(_kReaderFontSize, s.readerFontSize);
+    await prefs.setDouble(_kReaderLineHeight, s.readerLineHeight);
+    await prefs.setDouble(_kReaderMargin, s.readerHorizontalMargin);
+    await prefs.setBool(_kReaderSerif, s.readerUseSerif);
+  }
+
+  static Future<Map<String, ReadingProgress>> loadReadingProgress() async {
+    try {
+      final dir = await _dataDir();
+      final file = File('${dir.path}/reading_progress.json');
+      if (!await file.exists()) return {};
+      final map = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final out = <String, ReadingProgress>{};
+      map.forEach((key, value) {
+        if (value is Map<String, dynamic>) {
+          final entry = ReadingProgress.fromJson(value);
+          if (entry.bookPath.isNotEmpty) {
+            out[key] = entry;
+          }
+        }
+      });
+      return out;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<void> saveReadingProgress(
+    Map<String, ReadingProgress> progress,
+  ) async {
+    final dir = await _dataDir();
+    final file = File('${dir.path}/reading_progress.json');
+    final encoded = <String, dynamic>{};
+    progress.forEach((key, value) {
+      encoded[key] = value.toJson();
+    });
+    await file.writeAsString(jsonEncode(encoded));
   }
 
   static Future<String> saveWallpaperCopy(String sourcePath) async {
