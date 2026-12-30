@@ -24,10 +24,10 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           missing=""
-          [ -z "$ANDROID_KEYSTORE_BASE64" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
-          [ -z "$KEYSTORE_PASSWORD" ] && missing="$missing KEYSTORE_PASSWORD"
-          [ -z "$KEY_PASSWORD" ] && missing="$missing KEY_PASSWORD"
-          [ -z "$KEY_ALIAS" ] && missing="$missing KEY_ALIAS"
+          [ -z "$(printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ')" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -z "$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\n\r')" ] && missing="$missing KEYSTORE_PASSWORD"
+          [ -z "$(printf '%s' "$KEY_PASSWORD" | tr -d '\n\r')" ] && missing="$missing KEY_PASSWORD"
+          [ -z "$(printf '%s' "$KEY_ALIAS" | tr -d '\n\r')" ] && missing="$missing KEY_ALIAS"
           if [ -n "$missing" ]; then
             echo "::error::Missing required signing secrets:$missing"
             exit 1
@@ -73,6 +73,8 @@ jobs:
       - name: Generate Native Android Scaffold + App Icon + Signing Config
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           mkdir -p _backup
           cp -r lib _backup/lib
@@ -86,6 +88,11 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > android/app/tella-release.jks
           test -s android/app/tella-release.jks
           echo "Decoded release keystore to android/app/tella-release.jks"
+
+          CLEAN_STORE_PASS="$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\n\r')"
+          CLEAN_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\n\r')"
+          keytool -list -keystore android/app/tella-release.jks -storepass "$CLEAN_STORE_PASS" -alias "$CLEAN_ALIAS" > /dev/null
+          echo "Verified keystore password and alias successfully."
 
           sed -i -E 's/android:label="[^"]*"/android:label="Tella"/' android/app/src/main/AndroidManifest.xml
           sed -i -E 's/compileSdk(Version)?[[:space:]]*=?[[:space:]]*[^[:space:]]+/compileSdk = 36/g' android/app/build.gradle.kts android/app/build.gradle 2>/dev/null || true
@@ -103,9 +110,9 @@ jobs:
               signing_block = '''    signingConfigs {
                   create("release") {
                       storeFile = file("tella-release.jks")
-                      storePassword = System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias = System.getenv("KEY_ALIAS")
-                      keyPassword = System.getenv("KEY_PASSWORD")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")?.trim()
+                      keyAlias = System.getenv("KEY_ALIAS")?.trim()
+                      keyPassword = System.getenv("KEY_PASSWORD")?.trim()
                   }
               }
 
@@ -135,9 +142,9 @@ jobs:
               signing_block = '''    signingConfigs {
                   release {
                       storeFile file("tella-release.jks")
-                      storePassword System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("KEY_ALIAS")
-                      keyPassword System.getenv("KEY_PASSWORD")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")?.trim()
+                      keyAlias System.getenv("KEY_ALIAS")?.trim()
+                      keyPassword System.getenv("KEY_PASSWORD")?.trim()
                   }
               }
 
