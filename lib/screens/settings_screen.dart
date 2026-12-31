@@ -304,7 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Tella v4.0.1 • Rust Native Core',
+                  'Tella v4.1.0',
                   style: TextStyle(
                     color: Colors.white.withAlpha(140),
                     fontSize: 13,

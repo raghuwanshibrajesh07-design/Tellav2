@@ -42,6 +42,7 @@ class _TellaAppState extends State<TellaApp> {
   bool _loaded = false;
   AppSettings _settings = const AppSettings();
   List<LibraryBook> _books = [];
+  List<String> _libraryFolders = List<String>.from(LibraryFolders.defaults);
   List<SavedFolder> _folders = [];
   List<SavedMoment> _moments = [];
   List<ArtAlbum> _artAlbums = [];
@@ -54,15 +55,53 @@ class _TellaAppState extends State<TellaApp> {
     _initAll();
   }
 
+  List<LibraryBook> _syncBookBadges(List<LibraryBook> books) {
+    return books
+        .map(
+          (b) => b.copyWith(
+            tag: LibraryFolders.formatBadge(book: b, allBooks: books),
+          ),
+        )
+        .toList();
+  }
+
   Future<void> _initAll() async {
     final settings = await StorageService.loadSettings();
-    final books = await StorageService.loadLibrary();
+    final loadedFolders = await StorageService.loadLibraryFolders();
+    final rawBooks = await StorageService.loadLibrary();
     final archive = await StorageService.loadArchive();
     final arts = await StorageService.loadArts();
     final progress = await StorageService.loadReadingProgress();
+
+    // Ensure any custom folder referenced by an existing book is present.
+    final mergedLibFolders = <String>[...loadedFolders];
+    bool foldersChanged = false;
+    for (final b in rawBooks) {
+      if (b.folder.isNotEmpty && !mergedLibFolders.contains(b.folder)) {
+        mergedLibFolders.add(b.folder);
+        foldersChanged = true;
+      }
+    }
+    if (foldersChanged) {
+      await StorageService.saveLibraryFolders(mergedLibFolders);
+    }
+
+    final books = _syncBookBadges(rawBooks);
+    bool tagsChanged = false;
+    for (int i = 0; i < books.length; i++) {
+      if (books[i].tag != rawBooks[i].tag) {
+        tagsChanged = true;
+        break;
+      }
+    }
+    if (tagsChanged) {
+      await StorageService.saveLibrary(books);
+    }
+
     if (!mounted) return;
     setState(() {
       _settings = settings;
+      _libraryFolders = mergedLibFolders;
       _books = books;
       _folders = archive.folders;
       _moments = archive.moments;
@@ -87,14 +126,78 @@ class _TellaAppState extends State<TellaApp> {
     await StorageService.saveReadingProgress(updated);
   }
 
+  Future<void> _createLibraryFolder(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final exists = _libraryFolders
+        .any((f) => f.toLowerCase() == trimmed.toLowerCase());
+    if (exists) return;
+    final updated = [..._libraryFolders, trimmed];
+    setState(() => _libraryFolders = updated);
+    await StorageService.saveLibraryFolders(updated);
+  }
+
+  Future<void> _renameLibraryFolder(String oldName, String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty || LibraryFolders.isDefault(oldName)) return;
+    final conflict = _libraryFolders.any(
+      (f) => f != oldName && f.toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (conflict) return;
+    final updatedFolders =
+        _libraryFolders.map((f) => f == oldName ? trimmed : f).toList();
+    final updatedBooks = _syncBookBadges(
+      _books
+          .map((b) => b.folder == oldName ? b.copyWith(folder: trimmed) : b)
+          .toList(),
+    );
+    setState(() {
+      _libraryFolders = updatedFolders;
+      _books = updatedBooks;
+    });
+    await StorageService.saveLibraryFolders(updatedFolders);
+    await StorageService.saveLibrary(updatedBooks);
+  }
+
+  Future<void> _deleteLibraryFolder(String name) async {
+    if (LibraryFolders.isDefault(name)) return;
+    final updatedFolders = _libraryFolders.where((f) => f != name).toList();
+    final updatedBooks = _syncBookBadges(
+      _books
+          .map(
+            (b) => b.folder == name
+                ? b.copyWith(folder: LibraryFolders.webNovel)
+                : b,
+          )
+          .toList(),
+    );
+    setState(() {
+      _libraryFolders = updatedFolders;
+      _books = updatedBooks;
+    });
+    await StorageService.saveLibraryFolders(updatedFolders);
+    await StorageService.saveLibrary(updatedBooks);
+  }
+
   Future<void> _addBooks(List<LibraryBook> added) async {
-    final updated = [..._books, ...added];
+    final updated = _syncBookBadges([..._books, ...added]);
     setState(() => _books = updated);
     await StorageService.saveLibrary(updated);
   }
 
   Future<void> _updateBook(LibraryBook book) async {
-    final updated = _books.map((b) => b.id == book.id ? book : b).toList();
+    final updated = _syncBookBadges(
+      _books.map((b) => b.id == book.id ? book : b).toList(),
+    );
+    setState(() => _books = updated);
+    await StorageService.saveLibrary(updated);
+  }
+
+  Future<void> _bulkUpdateBooks(List<LibraryBook> changes) async {
+    final byId = {for (final b in changes) b.id: b};
+    final updated = _syncBookBadges(
+      _books.map((b) => byId[b.id] ?? b).toList(),
+    );
     setState(() => _books = updated);
     await StorageService.saveLibrary(updated);
   }
@@ -108,7 +211,9 @@ class _TellaAppState extends State<TellaApp> {
         } catch (_) {}
       }
     }
-    final updated = _books.where((b) => b.id != bookId).toList();
+    final updated = _syncBookBadges(
+      _books.where((b) => b.id != bookId).toList(),
+    );
     final nextProgress = Map<String, ReadingProgress>.from(_readingProgress)
       ..remove(bookId);
     setState(() {
@@ -597,6 +702,7 @@ class _TellaAppState extends State<TellaApp> {
                     palette: palette,
                     settings: _settings,
                     books: _books,
+                    libraryFolders: _libraryFolders,
                     folders: _folders,
                     savedSourceSceneIds: savedSourceIds,
                     onSaveScene: _saveExtractedScene,
@@ -612,9 +718,14 @@ class _TellaAppState extends State<TellaApp> {
                   LibraryScreen(
                     palette: palette,
                     books: _books,
+                    libraryFolders: _libraryFolders,
                     readingProgress: _readingProgress,
+                    onCreateFolder: _createLibraryFolder,
+                    onRenameFolder: _renameLibraryFolder,
+                    onDeleteFolder: _deleteLibraryFolder,
                     onBooksAdded: _addBooks,
                     onUpdateBook: _updateBook,
+                    onBulkUpdateBooks: _bulkUpdateBooks,
                     onDeleteBook: _deleteBook,
                     onOpenBook: (book, prog) =>
                         _openBookInReader(book, prog, palette),

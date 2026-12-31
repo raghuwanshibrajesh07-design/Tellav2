@@ -145,33 +145,50 @@ class TagPill extends StatelessWidget {
   final String text;
   final TellaAccent palette;
   final bool subtle;
+  final bool active;
 
   const TagPill({
     super.key,
     required this.text,
     required this.palette,
     this.subtle = false,
+    this.active = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final Color bg;
+    final Color border;
+    final Color fg;
+    if (active) {
+      bg = palette.accentSoft.withAlpha(240);
+      border = palette.accent.withAlpha(165);
+      fg = palette.accent;
+    } else if (subtle) {
+      bg = Colors.white.withAlpha(14);
+      border = Colors.white.withAlpha(22);
+      fg = const Color(0xFFD1CCE0);
+    } else {
+      bg = palette.accentSoft.withAlpha(220);
+      border = palette.accent.withAlpha(65);
+      fg = palette.accent;
+    }
+
     return Container(
+      constraints: const BoxConstraints(minWidth: 38, maxWidth: 112),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       decoration: BoxDecoration(
-        color: subtle
-            ? Colors.white.withAlpha(16)
-            : palette.accentSoft.withAlpha(220),
+        color: bg,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: subtle
-              ? Colors.white.withAlpha(22)
-              : palette.accent.withAlpha(65),
-        ),
+        border: Border.all(color: border),
       ),
       child: Text(
         text,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          color: subtle ? const Color(0xFFD1CCE0) : palette.accent,
+          color: fg,
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.2,

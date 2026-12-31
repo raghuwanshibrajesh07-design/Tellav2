@@ -160,12 +160,23 @@ class StorageService {
       final dir = await _dataDir();
       final file = File('${dir.path}/library.json');
       if (!await file.exists()) return [];
-      final list = jsonDecode(await file.readAsString()) as List<dynamic>;
-      return list
-          .whereType<Map<String, dynamic>>()
-          .map(LibraryBook.fromJson)
-          .where((b) => File(b.filePath).existsSync())
-          .toList();
+      final rawList = jsonDecode(await file.readAsString()) as List<dynamic>;
+      bool needsSave = false;
+      final books = <LibraryBook>[];
+      for (final raw in rawList) {
+        if (raw is! Map<String, dynamic>) continue;
+        final rawFolder = raw['folder']?.toString().trim() ?? '';
+        final book = LibraryBook.fromJson(raw);
+        if (!File(book.filePath).existsSync()) continue;
+        if (rawFolder.isEmpty) {
+          needsSave = true;
+        }
+        books.add(book);
+      }
+      if (needsSave) {
+        await saveLibrary(books);
+      }
+      return books;
     } catch (_) {
       return [];
     }
@@ -175,6 +186,42 @@ class StorageService {
     final dir = await _dataDir();
     final file = File('${dir.path}/library.json');
     await file.writeAsString(jsonEncode(books.map((b) => b.toJson()).toList()));
+  }
+
+  static Future<List<String>> loadLibraryFolders() async {
+    try {
+      final dir = await _dataDir();
+      final file = File('${dir.path}/library_folders.json');
+      if (!await file.exists()) {
+        final defaults = List<String>.from(LibraryFolders.defaults);
+        await saveLibraryFolders(defaults);
+        return defaults;
+      }
+      final raw = jsonDecode(await file.readAsString()) as List<dynamic>;
+      final merged = <String>[...LibraryFolders.defaults];
+      for (final item in raw) {
+        final name = item?.toString().trim() ?? '';
+        if (name.isNotEmpty && !merged.contains(name)) {
+          merged.add(name);
+        }
+      }
+      return merged;
+    } catch (_) {
+      return List<String>.from(LibraryFolders.defaults);
+    }
+  }
+
+  static Future<void> saveLibraryFolders(List<String> folders) async {
+    final dir = await _dataDir();
+    final file = File('${dir.path}/library_folders.json');
+    final merged = <String>[...LibraryFolders.defaults];
+    for (final f in folders) {
+      final name = f.trim();
+      if (name.isNotEmpty && !merged.contains(name)) {
+        merged.add(name);
+      }
+    }
+    await file.writeAsString(jsonEncode(merged));
   }
 
   static Future<ArchiveData> loadArchive() async {

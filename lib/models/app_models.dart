@@ -1,3 +1,128 @@
+class LibraryFolders {
+  static const String webNovel = 'Web Novel';
+  static const String lightNovel = 'Light Novel';
+  static const String sideStories = 'Side Stories';
+  static const String ex = 'EX';
+
+  static const List<String> defaults = [
+    webNovel,
+    lightNovel,
+    sideStories,
+    ex,
+  ];
+
+  static bool isDefault(String name) => defaults.contains(name);
+
+  /// Heuristically classifies existing or newly imported books into a folder
+  /// based on filename/title keywords.
+  static String inferFolder({
+    required String title,
+    String filePath = '',
+    String fileName = '',
+  }) {
+    final base = filePath.replaceAll('\\', '/').split('/').last;
+    final normalized =
+        '$title $fileName $base'.toLowerCase().replaceAll(RegExp(r'[_.\-]+'), ' ');
+    if (RegExp(r'light\s*novel|\bln\b').hasMatch(normalized)) {
+      return lightNovel;
+    }
+    if (RegExp(r'side\s*stor|tanpenshuu|\bss\b').hasMatch(normalized)) {
+      return sideStories;
+    }
+    if (RegExp(r'\bex\b').hasMatch(normalized)) {
+      return ex;
+    }
+    return webNovel;
+  }
+
+  /// Cleans Side Story titles for compact badge pills while preserving original
+  /// letters and casing.
+  static String cleanSideStoryTitle(String raw) {
+    var s = raw.trim();
+    s = s.replaceAll(
+      RegExp(r'\.(epub|txt|html|htm)$', caseSensitive: false),
+      '',
+    );
+    if (!s.contains(' ') && s.contains('_')) {
+      s = s.replaceAll('_', ' ');
+    }
+    final prefixPatterns = [
+      RegExp(
+        r'^re\s*:\s*zero(?:\s*-\s*starting\s+life\s+in\s+another\s+world)?\s*[-–—:]\s*',
+        caseSensitive: false,
+      ),
+      RegExp(r'^re\s*zero\s*[-–—:]\s*', caseSensitive: false),
+      RegExp(
+        r'^side\s*stor(?:y|ies)\s*(?:\d+\s*)?[-–—:]\s*',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'^tanpenshuu\s*(?:vol(?:ume)?\s*\d+|\d+)?\s*[-–—:]\s*',
+        caseSensitive: false,
+      ),
+      RegExp(r'^ss\s*\d*\s*[-–—:]\s*', caseSensitive: false),
+    ];
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (final re in prefixPatterns) {
+        final next = s.replaceFirst(re, '').trim();
+        if (next != s && next.isNotEmpty) {
+          s = next;
+          changed = true;
+        }
+      }
+    }
+    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return s.isEmpty ? 'Side Story' : s;
+  }
+
+  /// Returns the 1-based position of [book] within its folder in [allBooks].
+  static int indexInFolder(LibraryBook book, List<LibraryBook> allBooks) {
+    int idx = 0;
+    for (final b in allBooks) {
+      if (b.folder == book.folder) {
+        idx++;
+        if (b.id == book.id) return idx;
+      }
+    }
+    return 1;
+  }
+
+  /// Unified badge formatter shared across Library cards, Extract Density Bar,
+  /// and Extract result headers.
+  static String formatBadge({
+    required LibraryBook book,
+    required List<LibraryBook> allBooks,
+  }) {
+    return formatBadgeForFolder(
+      folder: book.folder,
+      title: book.title,
+      indexInFolder: indexInFolder(book, allBooks),
+    );
+  }
+
+  static String formatBadgeForFolder({
+    required String folder,
+    required String title,
+    required int indexInFolder,
+  }) {
+    final idx = indexInFolder < 1 ? 1 : indexInFolder;
+    if (folder == webNovel) return 'W$idx';
+    if (folder == lightNovel) return 'L$idx';
+    if (folder == ex) return 'Ex$idx';
+    if (folder == sideStories) {
+      return cleanSideStoryTitle(title);
+    }
+    final letters = folder.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    final prefix = letters.isEmpty
+        ? 'B'
+        : (letters.length >= 2 ? letters.substring(0, 2) : letters)
+            .toUpperCase();
+    return '$prefix$idx';
+  }
+}
+
 class LibraryBook {
   final String id;
   final String tag;
@@ -7,6 +132,7 @@ class LibraryBook {
   final int sizeBytes;
   final int chapterCount;
   final bool enabled;
+  final String folder;
 
   const LibraryBook({
     required this.id,
@@ -17,6 +143,7 @@ class LibraryBook {
     required this.sizeBytes,
     required this.chapterCount,
     this.enabled = true,
+    this.folder = LibraryFolders.webNovel,
   });
 
   LibraryBook copyWith({
@@ -24,6 +151,7 @@ class LibraryBook {
     String? title,
     int? chapterCount,
     bool? enabled,
+    String? folder,
   }) {
     return LibraryBook(
       id: id,
@@ -34,6 +162,7 @@ class LibraryBook {
       sizeBytes: sizeBytes,
       chapterCount: chapterCount ?? this.chapterCount,
       enabled: enabled ?? this.enabled,
+      folder: folder ?? this.folder,
     );
   }
 
@@ -46,18 +175,26 @@ class LibraryBook {
         'sizeBytes': sizeBytes,
         'chapterCount': chapterCount,
         'enabled': enabled,
+        'folder': folder,
       };
 
   factory LibraryBook.fromJson(Map<String, dynamic> json) {
+    final title = json['title']?.toString() ?? 'Untitled';
+    final filePath = json['filePath']?.toString() ?? '';
+    final rawFolder = json['folder']?.toString().trim() ?? '';
+    final resolvedFolder = rawFolder.isNotEmpty
+        ? rawFolder
+        : LibraryFolders.inferFolder(title: title, filePath: filePath);
     return LibraryBook(
       id: json['id']?.toString() ?? '',
-      tag: json['tag']?.toString() ?? 'B1',
-      title: json['title']?.toString() ?? 'Untitled',
-      filePath: json['filePath']?.toString() ?? '',
+      tag: json['tag']?.toString() ?? 'W1',
+      title: title,
+      filePath: filePath,
       format: json['format']?.toString() ?? 'TXT',
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
       chapterCount: (json['chapterCount'] as num?)?.toInt() ?? 0,
       enabled: json['enabled'] as bool? ?? true,
+      folder: resolvedFolder,
     );
   }
 }
